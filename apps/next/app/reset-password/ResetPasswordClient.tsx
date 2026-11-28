@@ -94,15 +94,18 @@ export default function ResetPasswordClient() {
 
   const recoveryFailedRef = useRef(false);
 
+  const searchParamsString = searchParams?.toString() ?? '';
+
   // Check auth recovery session on mount (supports hash tokens, auth code params, and existing sessions)
   useEffect(() => {
     let isMounted = true;
+    const currentSearchParams = new URLSearchParams(searchParamsString);
 
     const initAuthRecovery = async () => {
       try {
         // 1. Inspect URL search params for errors or codes
         const queryError =
-          searchParams.get('error_description') || searchParams.get('error');
+          currentSearchParams.get('error_description') || currentSearchParams.get('error');
         if (queryError && isMounted) {
           recoveryFailedRef.current = true;
           setError(decodeURIComponent(queryError.replace(/\+/g, ' ')));
@@ -166,7 +169,7 @@ export default function ResetPasswordClient() {
         }
 
         // 3. Fallback: inspect search params for code or token_hash
-        const codeParam = searchParams.get('code');
+        const codeParam = currentSearchParams.get('code');
         if (codeParam) {
           const { data: exchangeData, error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(codeParam);
@@ -193,9 +196,9 @@ export default function ResetPasswordClient() {
           }
         }
 
-        const tokenHash = searchParams.get('token_hash');
+        const tokenHash = currentSearchParams.get('token_hash');
         if (tokenHash) {
-          const type = (searchParams.get('type') as any) || 'recovery';
+          const type = (currentSearchParams.get('type') as any) || 'recovery';
           const { data: otpData, error: otpError } =
             await supabase.auth.verifyOtp({
               token_hash: tokenHash,
@@ -225,13 +228,20 @@ export default function ResetPasswordClient() {
           }
         }
 
-        // 4. Check active browser/cookie session
+        // 4. Check active browser/cookie session (never revive if explicit recovery failed)
+        if (recoveryFailedRef.current) {
+          if (isMounted) {
+            setHasSession(false);
+          }
+          return;
+        }
+
         const {
           data: { session },
         } = await supabase.auth.getSession();
 
         if (isMounted) {
-          if (session) {
+          if (session && !recoveryFailedRef.current) {
             setHasSession(true);
             setSessionData(session);
           } else {
@@ -265,7 +275,7 @@ export default function ResetPasswordClient() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [searchParams]);
+  }, [searchParamsString]);
 
   const performRedirect = (target: string, session?: any) => {
     const resolved = resolvePostAuthRedirectUrl(target, session);
