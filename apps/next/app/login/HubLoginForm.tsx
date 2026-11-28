@@ -129,8 +129,9 @@ export function HubLoginForm() {
         throw new Error(data.error || 'Failed to authenticate with user code.');
       }
 
-      if (data.redirect_url) {
-        window.location.href = data.redirect_url;
+      const nextTarget = data.action_link || data.redirect_url;
+      if (nextTarget) {
+        window.location.href = nextTarget;
       }
     } catch (err: any) {
       setError(err.message || 'Invalid or expired auth code.');
@@ -168,6 +169,38 @@ export function HubLoginForm() {
     }
   };
 
+  type LoginAuthMode = 'password' | 'code' | 'request';
+
+  const tabConfigs: ReadonlyArray<{ mode: LoginAuthMode; label: string; activeClass: string }> = [
+    { mode: 'password', label: 'Password', activeClass: 'bg-orange-700 text-white' },
+    { mode: 'code', label: 'Join Code', activeClass: 'bg-orange-700 text-white' },
+    { mode: 'request', label: 'Request Code', activeClass: 'bg-zinc-800 text-white' },
+  ];
+
+  const selectAuthMode = (mode: LoginAuthMode) => {
+    setAuthMode(mode);
+    setError(null);
+    if (mode === 'request') {
+      setRequestSubmitted(false);
+    }
+  };
+
+  const handleTabKeyDown = (e: React.KeyboardEvent<HTMLButtonElement>, index: number) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % tabConfigs.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + tabConfigs.length) % tabConfigs.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = tabConfigs.length - 1;
+
+    if (nextIndex === null) return;
+    e.preventDefault();
+    const nextMode = tabConfigs[nextIndex].mode;
+    selectAuthMode(nextMode);
+    const tablist = e.currentTarget.parentElement;
+    const nextButton = tablist?.querySelectorAll<HTMLButtonElement>('[role="tab"]')[nextIndex];
+    nextButton?.focus();
+  };
+
   return (
     <div className="w-full space-y-4">
       {/* Mode Switcher Tabs */}
@@ -176,55 +209,24 @@ export function HubLoginForm() {
         aria-label="Sign in method"
         className="grid grid-cols-3 gap-1 bg-zinc-950 p-1 rounded-xl border border-zinc-800"
       >
-        <button
-          type="button"
-          role="tab"
-          aria-selected={authMode === 'password'}
-          onClick={() => {
-            setAuthMode('password');
-            setError(null);
-          }}
-          className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            authMode === 'password'
-              ? 'bg-orange-700 text-white'
-              : 'text-zinc-300 hover:text-white hover:bg-zinc-900'
-          }`}
-        >
-          Password
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={authMode === 'code'}
-          onClick={() => {
-            setAuthMode('code');
-            setError(null);
-          }}
-          className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            authMode === 'code'
-              ? 'bg-orange-700 text-white'
-              : 'text-zinc-300 hover:text-white hover:bg-zinc-900'
-          }`}
-        >
-          Join Code
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={authMode === 'request'}
-          onClick={() => {
-            setAuthMode('request');
-            setError(null);
-            setRequestSubmitted(false);
-          }}
-          className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
-            authMode === 'request'
-              ? 'bg-zinc-800 text-white'
-              : 'text-zinc-300 hover:text-white hover:bg-zinc-900'
-          }`}
-        >
-          Request Code
-        </button>
+        {tabConfigs.map((tab, index) => (
+          <button
+            key={tab.mode}
+            type="button"
+            role="tab"
+            aria-selected={authMode === tab.mode}
+            tabIndex={authMode === tab.mode ? 0 : -1}
+            onClick={() => selectAuthMode(tab.mode)}
+            onKeyDown={(e) => handleTabKeyDown(e, index)}
+            className={`min-h-[36px] px-2 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+              authMode === tab.mode
+                ? tab.activeClass
+                : 'text-zinc-300 hover:text-white hover:bg-zinc-900'
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {authMode === 'password' && (

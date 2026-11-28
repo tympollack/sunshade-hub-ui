@@ -21,7 +21,6 @@ export const DEFAULT_HUB_AUDIT_ROUTES = [
   '/reset-password',
   '/verify',
   '/live',
-  '/dashboard',
 ];
 
 export const DEFAULT_VIEWPORTS = 'mobile:375x667,desktop:1280x800';
@@ -138,13 +137,17 @@ function resolveNextBinPath() {
   throw new Error('Unable to locate Next.js CLI binary in node_modules/next/dist/bin/next.');
 }
 
-function runProcess(cmd, args, cwd, env) {
+function runProcess(cmd, args, cwd, env, jsonMode = false) {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd,
       env,
-      stdio: 'inherit',
+      stdio: jsonMode ? ['ignore', 'pipe', 'pipe'] : 'inherit',
     });
+    if (jsonMode) {
+      child.stdout?.pipe(process.stderr);
+      child.stderr?.pipe(process.stderr);
+    }
     child.on('error', reject);
     child.on('exit', (code) => {
       if (code === 0) {
@@ -204,6 +207,7 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   const env = ensureAuditEnv();
+  const logProgress = options.json ? console.error : console.log;
   let targetUrl = options.url;
   let serverProcess = null;
 
@@ -212,12 +216,12 @@ export async function main(argv = process.argv.slice(2)) {
       const nextBin = resolveNextBinPath();
       const buildIdPath = path.join(NEXT_APP_DIR, '.next', 'BUILD_ID');
       if (!options.skipBuild || !fs.existsSync(buildIdPath)) {
-        console.log('[dod:ui] Building Next.js production bundle for audit...');
-        await runProcess(process.execPath, [nextBin, 'build'], NEXT_APP_DIR, env);
+        logProgress('[dod:ui] Building Next.js production bundle for audit...');
+        await runProcess(process.execPath, [nextBin, 'build'], NEXT_APP_DIR, env, options.json);
       }
 
       targetUrl = `http://127.0.0.1:${options.port}`;
-      console.log(`[dod:ui] Starting Next.js server at ${targetUrl}...`);
+      logProgress(`[dod:ui] Starting Next.js server at ${targetUrl}...`);
       serverProcess = spawn(
         process.execPath,
         [nextBin, 'start', '-p', String(options.port), '-H', '127.0.0.1'],

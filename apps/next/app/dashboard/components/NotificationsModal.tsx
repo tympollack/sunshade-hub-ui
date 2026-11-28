@@ -139,13 +139,13 @@ export function NotificationsModal({
     >
 
         {/* Filter Category Tabs with Dynamic Counts */}
-        <div className="flex items-center gap-1 px-4 py-2 border-b border-zinc-100 dark:border-zinc-800/60 bg-zinc-50 dark:bg-zinc-900/40 overflow-x-auto text-xs font-semibold shrink-0">
+        <div className="flex items-center gap-1 px-4 py-2 border-b border-zinc-800/60 bg-zinc-900/40 overflow-x-auto text-xs font-semibold shrink-0">
           <button
             onClick={() => setActiveFilter('all')}
             className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
               activeFilter === 'all'
-                ? 'bg-white dark:bg-zinc-800 text-zinc-900 dark:text-white shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'
+                ? 'bg-zinc-800 text-white shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             All ({notifications.length})
@@ -154,8 +154,8 @@ export function NotificationsModal({
             onClick={() => setActiveFilter('announcement')}
             className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
               activeFilter === 'announcement'
-                ? 'bg-white dark:bg-zinc-800 text-orange-600 dark:text-orange-400 shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'
+                ? 'bg-zinc-800 text-orange-400 shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Announcements ({countAnnouncements})
@@ -164,8 +164,8 @@ export function NotificationsModal({
             onClick={() => setActiveFilter('reward')}
             className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
               activeFilter === 'reward'
-                ? 'bg-white dark:bg-zinc-800 text-amber-600 dark:text-amber-400 shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'
+                ? 'bg-zinc-800 text-amber-400 shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Rewards & HT ({countRewards})
@@ -174,8 +174,8 @@ export function NotificationsModal({
             onClick={() => setActiveFilter('node')}
             className={`px-3 py-1.5 rounded-lg transition-colors whitespace-nowrap ${
               activeFilter === 'node'
-                ? 'bg-white dark:bg-zinc-800 text-emerald-600 dark:text-emerald-400 shadow-sm'
-                : 'text-zinc-500 hover:text-zinc-900 dark:hover:text-zinc-300'
+                ? 'bg-zinc-800 text-emerald-400 shadow-sm'
+                : 'text-zinc-400 hover:text-zinc-200'
             }`}
           >
             Nodes & Cluster ({countNodes})
@@ -186,10 +186,10 @@ export function NotificationsModal({
         <div className="flex-1 overflow-y-auto p-4 space-y-3 custom-scrollbar min-h-0">
           {filteredNotifications.length === 0 ? (
             <div className="h-full flex flex-col items-center justify-center py-12 text-center space-y-3">
-              <div className="w-12 h-12 rounded-full bg-zinc-100 dark:bg-zinc-800/60 flex items-center justify-center mx-auto text-zinc-400">
+              <div className="w-12 h-12 rounded-full bg-zinc-800/60 flex items-center justify-center mx-auto text-zinc-400">
                 <Bell size={20} />
               </div>
-              <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">No notifications here</p>
+              <p className="text-sm font-semibold text-zinc-300">No notifications here</p>
               <p className="text-xs text-zinc-400 max-w-xs mx-auto">
                 You are all caught up on system updates, token distributions, and edge node events.
               </p>
@@ -202,19 +202,19 @@ export function NotificationsModal({
                   key={notif.id}
                   className={`p-3.5 rounded-xl transition-colors relative group ${
                     isRead
-                      ? 'bg-zinc-50/50 dark:bg-zinc-900/30 hover:bg-zinc-100/60 dark:hover:bg-zinc-900/60 border border-zinc-200/50 dark:border-zinc-800/40'
-                      : 'bg-orange-500/[0.04] dark:bg-orange-500/[0.07] border border-orange-500/20 hover:bg-orange-500/[0.09]'
+                      ? 'bg-zinc-900/30 hover:bg-zinc-900/60 border border-zinc-800/40'
+                      : 'bg-orange-500/[0.07] border border-orange-500/20 hover:bg-orange-500/[0.09]'
                   }`}
                 >
                   <div className="flex items-start gap-3.5">
-                    <div className="p-2 rounded-lg bg-zinc-100 dark:bg-zinc-800/70 shrink-0 mt-0.5">
+                    <div className="p-2 rounded-lg bg-zinc-800/70 shrink-0 mt-0.5">
                       {getCategoryIcon(notif.category)}
                     </div>
 
                     <div className="flex-1 min-w-0 space-y-1">
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="text-xs font-bold text-zinc-900 dark:text-white">
+                          <span className="text-xs font-bold text-white">
                             {notif.title}
                           </span>
                           <AtmosphericBadge
@@ -235,7 +235,7 @@ export function NotificationsModal({
                         </span>
                       </div>
 
-                      <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed">
+                      <p className="text-xs text-zinc-400 leading-relaxed">
                         {notif.message}
                       </p>
 
@@ -248,7 +248,7 @@ export function NotificationsModal({
                               else if (notif.category === 'node') onNavigateView?.('Edge Nodes');
                               else if (notif.category === 'reward') onNavigateView?.('Profile');
                             }}
-                            className="text-[11px] font-semibold text-orange-600 dark:text-orange-400 hover:text-orange-500 flex items-center gap-1"
+                            className="text-[11px] font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1"
                           >
                             {notif.action_label} <ChevronRight size={12} />
                           </button>

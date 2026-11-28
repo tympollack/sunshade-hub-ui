@@ -8,12 +8,12 @@ import {
 } from '../../../scripts/dod-ui.mjs';
 
 describe('dod:ui Playwright + axe-core Audit Suite Configuration', () => {
-  it('defaults to all core Hub routes and mobile/desktop viewports', () => {
+  it('defaults to all core unauthenticated Hub routes and mobile/desktop viewports', () => {
     const emptyEnv: Record<string, string | undefined> = {};
     const parsed = parseDodUiArgs([], emptyEnv);
     expect(parsed.routes).toEqual(DEFAULT_HUB_AUDIT_ROUTES);
     expect(parsed.routes).toContain('/login');
-    expect(parsed.routes).toContain('/dashboard');
+    expect(parsed.routes).not.toContain('/dashboard');
     expect(parsed.routes).toContain('/live');
     expect(parsed.routes).toContain('/verify');
     expect(parsed.viewports).toEqual([
