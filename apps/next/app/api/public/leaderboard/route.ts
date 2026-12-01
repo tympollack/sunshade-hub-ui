@@ -91,7 +91,7 @@ export async function GET(req: NextRequest) {
     return publicJson(
       req,
       { category, entries, generatedAt: new Date().toISOString() },
-      { cacheControl: 'public, s-maxage=60, stale-while-revalidate=300' }
+      { cacheControl: 'private, no-store' }
     );
   } catch {
     return publicJson(req, { error: 'Public leaderboard is temporarily unavailable' }, { status: 503 });

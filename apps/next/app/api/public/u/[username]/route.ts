@@ -4,6 +4,19 @@ import { publicJson, publicOptions } from '../../../../../lib/public-edge';
 
 export const dynamic = 'force-dynamic';
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+type PublicAchievement = {
+  key: string;
+  name: string;
+  description: string;
+  appId: string;
+  points: number;
+  icon: string | null;
+  unlockedAt: string | null;
+  featured: true;
+};
+
 function num(value: unknown): number {
   const parsed = Number(value ?? 0);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -11,6 +24,52 @@ function num(value: unknown): number {
 
 function normalizeUsername(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 64);
+}
+
+function achievementFromDashboardRow(row: any, unlock: any, appId: string): PublicAchievement {
+  return {
+    key: String(row?.id || unlock?.achievement_id || ''),
+    name: row?.name || row?.title || 'Achievement',
+    description: row?.description || '',
+    appId,
+    points: num(row?.reward_points),
+    icon: row?.icon || null,
+    unlockedAt: unlock?.unlocked_at || null,
+    featured: true,
+  };
+}
+
+async function loadPinnedDashboardAchievements(supabase: any, userId: string, featuredIds: string[]) {
+  const uuidIds = featuredIds.filter((id) => UUID_PATTERN.test(id));
+  if (uuidIds.length === 0) return [] as PublicAchievement[];
+
+  const [hubUnlocksResult, hubCatalogResult, chessUnlocksResult, chessCatalogResult] = await Promise.all([
+    supabase.from('user_hub_achievements').select('achievement_id,unlocked_at').eq('user_id', userId).in('achievement_id', uuidIds),
+    supabase.from('hub_achievements').select('*').in('id', uuidIds),
+    supabase.schema('chess').from('user_achievements').select('achievement_id,unlocked_at').eq('user_id', userId).in('achievement_id', uuidIds),
+    supabase.schema('chess').from('achievements').select('*').in('id', uuidIds),
+  ]);
+
+  // These legacy dashboard tables are not all managed by migrations and the
+  // chess schema is not guaranteed to be exposed by every environment. Badges
+  // are additive profile decoration, so unavailable sources degrade to an
+  // empty list rather than taking down the entire public profile.
+  const achievements: PublicAchievement[] = [];
+  if (!hubUnlocksResult.error && !hubCatalogResult.error) {
+    const catalog = new Map((hubCatalogResult.data || []).map((row: any) => [String(row.id), row]));
+    for (const unlock of hubUnlocksResult.data || []) {
+      const row: any = catalog.get(String(unlock.achievement_id));
+      if (row) achievements.push(achievementFromDashboardRow(row, unlock, 'hub'));
+    }
+  }
+  if (!chessUnlocksResult.error && !chessCatalogResult.error) {
+    const catalog = new Map((chessCatalogResult.data || []).map((row: any) => [String(row.id), row]));
+    for (const unlock of chessUnlocksResult.data || []) {
+      const row: any = catalog.get(String(unlock.achievement_id));
+      if (row) achievements.push(achievementFromDashboardRow(row, unlock, 'chess'));
+    }
+  }
+  return achievements;
 }
 
 export async function GET(
@@ -21,64 +80,49 @@ export async function GET(
   const username = normalizeUsername(decodeURIComponent(rawUsername || ''));
 
   if (!username) {
-    return publicJson(req, { error: 'Profile is private or not found' }, { status: 404 });
+    return publicJson(req, { error: 'Profile is private or not found' }, { status: 404, cacheControl: 'private, no-store' });
   }
 
   try {
     const supabase = createServiceClient();
-    const { data: profile, error: profileError } = await supabase
-      .from('v_public_contributor_leaderboard')
-      .select('*')
-      .ilike('username', username)
-      .maybeSingle();
+    const { data: profilePayload, error: profileError } = await supabase.rpc('get_public_profile_by_username', {
+      p_username: username,
+    });
 
     if (profileError) {
-      return publicJson(req, { error: 'Failed to load public profile' }, { status: 502 });
+      return publicJson(req, { error: 'Failed to load public profile' }, { status: 502, cacheControl: 'private, no-store' });
     }
 
-    if (!profile) {
-      return publicJson(req, { error: 'Profile is private or not found' }, { status: 404 });
+    const profile = profilePayload && typeof profilePayload === 'object' ? (profilePayload as any) : null;
+    if (!profile || !profile.username) {
+      return publicJson(req, { error: 'Profile is private or not found' }, { status: 404, cacheControl: 'private, no-store' });
     }
 
-    const { data: unlocks, error: unlocksError } = await supabase
-      .schema('hub')
-      .from('user_achievements')
-      .select('achievement_key,unlocked_at')
-      .eq('user_id', profile.user_id)
-      .order('unlocked_at', { ascending: false });
+    const featuredIds = Array.isArray(profile.featured_achievement_ids)
+      ? profile.featured_achievement_ids.map(String).filter(Boolean).slice(0, 4)
+      : [];
 
-    if (unlocksError) {
-      return publicJson(req, { error: 'Failed to load public achievements' }, { status: 502 });
+    const [progressionResult, dashboardAchievements] = await Promise.all([
+      featuredIds.length
+        ? supabase.rpc('get_public_profile_achievements', {
+            p_user_id: profile.user_id,
+            p_featured_ids: featuredIds,
+          })
+        : Promise.resolve({ data: [], error: null }),
+      loadPinnedDashboardAchievements(supabase, profile.user_id, featuredIds),
+    ]);
+
+    if (progressionResult.error) {
+      return publicJson(req, { error: 'Failed to load public achievements' }, { status: 502, cacheControl: 'private, no-store' });
     }
 
-    const keys = (unlocks || []).map((unlock: any) => unlock.achievement_key).filter(Boolean);
-    const { data: catalog, error: catalogError } = keys.length
-      ? await supabase
-          .schema('hub')
-          .from('achievements')
-          .select('achievement_key,app_id,name,description,points,icon')
-          .in('achievement_key', keys)
-      : { data: [], error: null };
-
-    if (catalogError) {
-      return publicJson(req, { error: 'Failed to load achievement metadata' }, { status: 502 });
+    const progressionAchievements = Array.isArray(progressionResult.data)
+      ? (progressionResult.data as PublicAchievement[])
+      : [];
+    const achievementsByKey = new Map<string, PublicAchievement>();
+    for (const achievement of [...progressionAchievements, ...dashboardAchievements]) {
+      if (achievement.key) achievementsByKey.set(achievement.key, achievement);
     }
-
-    const catalogByKey = new Map((catalog || []).map((item: any) => [item.achievement_key, item]));
-    const featured = new Set((profile.featured_achievement_ids || []) as string[]);
-    const achievements = (unlocks || []).map((unlock: any) => {
-      const meta: any = catalogByKey.get(unlock.achievement_key) || {};
-      return {
-        key: unlock.achievement_key,
-        name: meta.name || unlock.achievement_key,
-        description: meta.description || '',
-        appId: meta.app_id || 'hub',
-        points: num(meta.points),
-        icon: meta.icon || null,
-        unlockedAt: unlock.unlocked_at,
-        featured: featured.has(unlock.achievement_key),
-      };
-    });
 
     return publicJson(
       req,
@@ -88,7 +132,7 @@ export async function GET(
         avatarUrl: profile.avatar_url,
         publicBio: profile.public_bio,
         publicLinks: profile.public_links || {},
-        featuredAchievementIds: profile.featured_achievement_ids || [],
+        featuredAchievementIds: featuredIds,
         ladderTier: profile.ladder_tier || 'leaf_contributor',
         hoursSponsored: num(profile.hours_sponsored),
         totalPatronageCredits: num(profile.total_patronage_credits),
@@ -98,12 +142,12 @@ export async function GET(
         arcadeChaptersCompleted: num(profile.arcade_chapters_completed),
         arcadeCartridgesPlayed: num(profile.arcade_cartridges_played),
         arcadeBestScore: num(profile.arcade_best_score),
-        achievements,
+        achievements: Array.from(achievementsByKey.values()),
       },
-      { cacheControl: 'public, s-maxage=60, stale-while-revalidate=300' }
+      { cacheControl: 'private, no-store' }
     );
   } catch {
-    return publicJson(req, { error: 'Public profile is temporarily unavailable' }, { status: 503 });
+    return publicJson(req, { error: 'Public profile is temporarily unavailable' }, { status: 503, cacheControl: 'private, no-store' });
   }
 }
 

@@ -57,6 +57,9 @@ export function SettingsView({
   // Public Showcase State
   const [publicProfileEnabled, setPublicProfileEnabled] = useState(Boolean(profile?.public_profile_enabled));
   const [publicBio, setPublicBio] = useState(profile?.public_bio || '');
+  const [publicLinkRows, setPublicLinkRows] = useState<Array<{ label: string; url: string }>>(() =>
+    Object.entries(profile?.public_links || {}).map(([label, url]) => ({ label, url: String(url) })).slice(0, 4)
+  );
   const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>(profile?.featured_achievement_ids || []);
   const [showcaseStatus, setShowcaseStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [savingShowcase, setSavingShowcase] = useState(false);
@@ -69,8 +72,9 @@ export function SettingsView({
   useEffect(() => {
     setPublicProfileEnabled(Boolean(profile?.public_profile_enabled));
     setPublicBio(profile?.public_bio || '');
+    setPublicLinkRows(Object.entries(profile?.public_links || {}).map(([label, url]) => ({ label, url: String(url) })).slice(0, 4));
     setFeaturedAchievementIds(profile?.featured_achievement_ids || []);
-  }, [profile?.public_profile_enabled, profile?.public_bio, profile?.featured_achievement_ids]);
+  }, [profile?.public_profile_enabled, profile?.public_bio, profile?.public_links, profile?.featured_achievement_ids]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -145,10 +149,18 @@ export function SettingsView({
     setSavingShowcase(true);
     setShowcaseStatus(null);
 
+    const publicLinks = Object.fromEntries(
+      publicLinkRows
+        .map((row) => [row.label.trim(), row.url.trim()] as const)
+        .filter(([label, url]) => label && url)
+        .slice(0, 4)
+    );
+
     try {
       const res = await updateCitizenProfile({
         publicProfileEnabled: nextEnabled,
         publicBio,
+        publicLinks,
         featuredAchievementIds,
       });
 
@@ -160,6 +172,7 @@ export function SettingsView({
       onProfileUpdate?.({
         public_profile_enabled: nextEnabled,
         public_bio: publicBio.trim() || null,
+        public_links: publicLinks,
         featured_achievement_ids: featuredAchievementIds,
       });
       setShowcaseStatus({ type: 'success', text: 'Public showcase settings saved.' });
@@ -264,6 +277,53 @@ export function SettingsView({
               className="w-full px-3.5 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100 transition-colors resize-none"
             />
             <p className="text-xs text-zinc-500 dark:text-zinc-400 text-right">{publicBio.length}/280</p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-sm font-medium text-zinc-800 dark:text-zinc-200">Public links</label>
+              <button
+                type="button"
+                onClick={() => setPublicLinkRows((rows) => (rows.length >= 4 ? rows : [...rows, { label: '', url: '' }]))}
+                disabled={publicLinkRows.length >= 4 || savingShowcase}
+                className="text-xs font-semibold text-orange-600 dark:text-orange-400 disabled:opacity-40"
+              >
+                Add link
+              </button>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">HTTPS links only. Add up to four public destinations.</p>
+            {publicLinkRows.length === 0 ? (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">No public links added.</p>
+            ) : (
+              <div className="space-y-2">
+                {publicLinkRows.map((row, index) => (
+                  <div key={index} className="grid grid-cols-1 sm:grid-cols-[140px_1fr_auto] gap-2">
+                    <input
+                      value={row.label}
+                      onChange={(event) => setPublicLinkRows((rows) => rows.map((item, itemIndex) => itemIndex === index ? { ...item, label: event.target.value.slice(0, 40) } : item))}
+                      placeholder="Label"
+                      aria-label={`Public link ${index + 1} label`}
+                      className="min-h-[40px] px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100"
+                    />
+                    <input
+                      value={row.url}
+                      onChange={(event) => setPublicLinkRows((rows) => rows.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value.slice(0, 500) } : item))}
+                      placeholder="https://example.com/work"
+                      aria-label={`Public link ${index + 1} URL`}
+                      inputMode="url"
+                      className="min-h-[40px] px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPublicLinkRows((rows) => rows.filter((_, itemIndex) => itemIndex !== index))}
+                      className="min-h-[40px] px-3 text-xs font-semibold text-rose-500 border border-zinc-300 dark:border-zinc-700 rounded-lg"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           <div className="space-y-2">
