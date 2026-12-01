@@ -803,6 +803,14 @@ export default function DashboardClient({
               {activeView === 'Settings' && (
                 <SettingsView
                   session={session}
+                  profile={currentProfile}
+                  hubAchievements={hubAchievements}
+                  chessAchievements={chessAchievements}
+                  userHubUnlocks={userHubUnlocks}
+                  userChessUnlocks={userChessUnlocks}
+                  onProfileUpdate={(updated) => {
+                    setCurrentProfile((prev) => (prev ? { ...prev, ...updated } : null));
+                  }}
                   onOpenSecurityDrawer={() => setIsSecurityDrawerOpen(true)}
                   onOpenBroadcastDrawer={() => setIsBroadcastDrawerOpen(true)}
                 />

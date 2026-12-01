@@ -97,7 +97,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
   ] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, display_name, global_hub_tokens, critterverse_elo, status, wallet_address, reputation_score, created_at, role, citizen_tier')
+      .select('id, username, display_name, global_hub_tokens, critterverse_elo, status, wallet_address, reputation_score, created_at, role, citizen_tier, public_profile_enabled, public_bio, public_links, featured_achievement_ids')
       .eq('id', user.id)
       .maybeSingle(),
 
@@ -180,6 +180,11 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
             ? 'Core Citizen'
             : 'Active Citizen',
         avatar_url: user.user_metadata?.avatar_url ?? null,
+        username: profileRow.username ?? null,
+        public_profile_enabled: profileRow.public_profile_enabled ?? false,
+        public_bio: profileRow.public_bio ?? null,
+        public_links: profileRow.public_links ?? {},
+        featured_achievement_ids: profileRow.featured_achievement_ids ?? [],
       }
     : null;
 
