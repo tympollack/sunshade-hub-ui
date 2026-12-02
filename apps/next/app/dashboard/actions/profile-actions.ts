@@ -7,6 +7,10 @@ export interface UpdateProfileParams {
   displayName?: string;
   walletAddress?: string;
   avatarUrl?: string | null;
+  publicProfileEnabled?: boolean;
+  publicBio?: string;
+  publicLinks?: Record<string, string>;
+  featuredAchievementIds?: string[];
 }
 
 export interface UpdateProfileResult {
@@ -17,6 +21,10 @@ export interface UpdateProfileResult {
     display_name?: string;
     wallet_address?: string | null;
     avatar_url?: string | null;
+    public_profile_enabled?: boolean;
+    public_bio?: string | null;
+    public_links?: Record<string, string>;
+    featured_achievement_ids?: string[];
   };
 }
 
@@ -76,6 +84,45 @@ export async function updateCitizenProfile(params: UpdateProfileParams): Promise
       }
     }
 
+    if (params.publicProfileEnabled !== undefined) {
+      updates.public_profile_enabled = params.publicProfileEnabled === true;
+    }
+
+    if (params.publicBio !== undefined) {
+      const trimmed = params.publicBio.trim();
+      if (trimmed.length > 280) {
+        return { success: false, error: 'Public bio cannot exceed 280 characters.' };
+      }
+      updates.public_bio = trimmed || null;
+    }
+
+    if (params.publicLinks !== undefined) {
+      const cleanLinks: Record<string, string> = {};
+      for (const [key, value] of Object.entries(params.publicLinks || {})) {
+        const cleanKey = key.trim().slice(0, 32);
+        const cleanValue = String(value).trim().slice(0, 300);
+        if (!cleanKey || !cleanValue) continue;
+        try {
+          const url = new URL(cleanValue);
+          if (url.protocol === 'https:') cleanLinks[cleanKey] = url.toString();
+        } catch {
+          return { success: false, error: 'Public links must be valid HTTPS URLs.' };
+        }
+      }
+      updates.public_links = cleanLinks;
+    }
+
+    if (params.featuredAchievementIds !== undefined) {
+      const ids = Array.from(new Set(params.featuredAchievementIds.map((id) => String(id).trim()).filter(Boolean)));
+      if (ids.length > 4) {
+        return { success: false, error: 'You can pin up to 4 featured achievements.' };
+      }
+      if (ids.some((id) => id.length > 120)) {
+        return { success: false, error: 'Featured achievement identifiers are too long.' };
+      }
+      updates.featured_achievement_ids = ids;
+    }
+
     if (params.avatarUrl !== undefined) {
       if (params.avatarUrl !== null && !isValidAvatarUrl(params.avatarUrl)) {
         return { success: false, error: 'Invalid avatar URL format or origin.' };
@@ -109,6 +156,10 @@ export async function updateCitizenProfile(params: UpdateProfileParams): Promise
         display_name: updates.display_name,
         wallet_address: updates.wallet_address,
         avatar_url: params.avatarUrl,
+        public_profile_enabled: updates.public_profile_enabled,
+        public_bio: updates.public_bio,
+        public_links: updates.public_links,
+        featured_achievement_ids: updates.featured_achievement_ids,
       },
     };
   } catch (err: any) {

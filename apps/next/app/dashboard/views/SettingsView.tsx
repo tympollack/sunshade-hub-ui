@@ -3,6 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from 'next-themes';
 import { supabase } from '@digitalcanopy/supabase';
+import { updateCitizenProfile } from '../actions/profile-actions';
+import type { AchievementBadge, DashboardProfile } from '../types';
 import {
   Sun,
   Moon,
@@ -12,16 +14,30 @@ import {
   Key,
   Check,
   LogOut,
+  Globe,
+  Copy,
 } from 'lucide-react';
 
 interface SettingsViewProps {
   session: any;
+  profile?: DashboardProfile | null;
+  hubAchievements?: AchievementBadge[];
+  chessAchievements?: AchievementBadge[];
+  userHubUnlocks?: Record<string, boolean>;
+  userChessUnlocks?: Record<string, boolean>;
+  onProfileUpdate?: (updated: Partial<DashboardProfile>) => void;
   onOpenSecurityDrawer: () => void;
   onOpenBroadcastDrawer: () => void;
 }
 
 export function SettingsView({
   session,
+  profile,
+  hubAchievements = [],
+  chessAchievements = [],
+  userHubUnlocks = {},
+  userChessUnlocks = {},
+  onProfileUpdate,
   onOpenSecurityDrawer,
   onOpenBroadcastDrawer,
 }: SettingsViewProps) {
@@ -38,9 +54,27 @@ export function SettingsView({
   const [requestCodeSubmitted, setRequestCodeSubmitted] = useState(false);
   const [isGeneratingUserCode, setIsGeneratingUserCode] = useState(false);
 
+  // Public Showcase State
+  const [publicProfileEnabled, setPublicProfileEnabled] = useState(Boolean(profile?.public_profile_enabled));
+  const [publicBio, setPublicBio] = useState(profile?.public_bio || '');
+  const [publicLinkRows, setPublicLinkRows] = useState<Array<{ label: string; url: string }>>(() =>
+    Object.entries(profile?.public_links || {}).map(([label, url]) => ({ label, url: String(url) })).slice(0, 4)
+  );
+  const [featuredAchievementIds, setFeaturedAchievementIds] = useState<string[]>(profile?.featured_achievement_ids || []);
+  const [showcaseStatus, setShowcaseStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [savingShowcase, setSavingShowcase] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<string | null>(null);
+
   useEffect(() => {
     setMounted(true);
   }, []);
+
+  useEffect(() => {
+    setPublicProfileEnabled(Boolean(profile?.public_profile_enabled));
+    setPublicBio(profile?.public_bio || '');
+    setPublicLinkRows(Object.entries(profile?.public_links || {}).map(([label, url]) => ({ label, url: String(url) })).slice(0, 4));
+    setFeaturedAchievementIds(profile?.featured_achievement_ids || []);
+  }, [profile?.public_profile_enabled, profile?.public_bio, profile?.public_links, profile?.featured_achievement_ids]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -96,6 +130,73 @@ export function SettingsView({
     }
   };
 
+  const unlockedBadges = [...hubAchievements, ...chessAchievements]
+    .filter((badge, index, all) => all.findIndex((candidate) => candidate.id === badge.id) === index)
+    .filter((badge) => badge.unlocked || userHubUnlocks[badge.id] || userChessUnlocks[badge.id]);
+
+  const publicProfileUrl = profile?.username ? `https://www.sunshade.icu/u/${encodeURIComponent(profile.username)}` : null;
+
+  const handleToggleFeaturedAchievement = (id: string) => {
+    setFeaturedAchievementIds((current) => {
+      if (current.includes(id)) return current.filter((item) => item !== id);
+      if (current.length >= 4) return current;
+      return [...current, id];
+    });
+  };
+
+  const handleSavePublicShowcase = async (enabledOverride?: boolean) => {
+    const nextEnabled = enabledOverride ?? publicProfileEnabled;
+    setSavingShowcase(true);
+    setShowcaseStatus(null);
+
+    const publicLinks = Object.fromEntries(
+      publicLinkRows
+        .map((row) => [row.label.trim(), row.url.trim()] as const)
+        .filter(([label, url]) => label && url)
+        .slice(0, 4)
+    );
+
+    try {
+      const res = await updateCitizenProfile({
+        publicProfileEnabled: nextEnabled,
+        publicBio,
+        publicLinks,
+        featuredAchievementIds,
+      });
+
+      if (!res.success) {
+        throw new Error(res.error || 'Failed to update public showcase settings.');
+      }
+
+      setPublicProfileEnabled(nextEnabled);
+      onProfileUpdate?.({
+        public_profile_enabled: nextEnabled,
+        public_bio: publicBio.trim() || null,
+        public_links: publicLinks,
+        featured_achievement_ids: featuredAchievementIds,
+      });
+      setShowcaseStatus({ type: 'success', text: 'Public showcase settings saved.' });
+      setTimeout(() => setShowcaseStatus(null), 4000);
+    } catch (err: any) {
+      setShowcaseStatus({ type: 'error', text: err.message || 'Failed to update public showcase settings.' });
+    } finally {
+      setSavingShowcase(false);
+    }
+  };
+
+  const handleTogglePublicProfile = async () => {
+    const nextEnabled = !publicProfileEnabled;
+    setPublicProfileEnabled(nextEnabled);
+    await handleSavePublicShowcase(nextEnabled);
+  };
+
+  const handleCopyPublicUrl = async () => {
+    if (!publicProfileUrl || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    await navigator.clipboard.writeText(publicProfileUrl);
+    setCopyStatus('Copied');
+    setTimeout(() => setCopyStatus(null), 2500);
+  };
+
   return (
     <div className="max-w-2xl mx-auto w-full space-y-6 pb-12">
       <h2 className="text-2xl font-bold text-zinc-900 dark:text-white">Account Settings & Security</h2>
@@ -118,6 +219,180 @@ export function SettingsView({
               </button>
             )}
           </div>
+        </div>
+
+        {/* Public Showcase */}
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
+            <div>
+              <h3 className="text-lg font-semibold text-zinc-900 dark:text-white mb-1 flex items-center gap-2">
+                <Globe className="text-orange-500 w-5 h-5 shrink-0" />
+                <span>Public Showcase (www.sunshade.icu)</span>
+              </h3>
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                Opt in to the public leaderboard and profile page. Only your username, display name, avatar, public bio,
+                links, and pinned achievements are shown. Private token balances and personal wallet ledgers are never shown publicly.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={publicProfileEnabled}
+              onClick={handleTogglePublicProfile}
+              disabled={savingShowcase}
+              className={`min-h-[36px] min-w-[64px] rounded-full border px-1 transition-colors disabled:opacity-50 ${
+                publicProfileEnabled
+                  ? 'bg-orange-600 border-orange-500 justify-end'
+                  : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 justify-start'
+              }`}
+            >
+              <span className="block h-7 w-7 rounded-full bg-white shadow-sm" aria-hidden="true" />
+              <span className="sr-only">{publicProfileEnabled ? 'Disable public profile' : 'Enable public profile'}</span>
+            </button>
+          </div>
+
+          {showcaseStatus && (
+            <div
+              className={`p-3 rounded-lg text-xs font-semibold ${
+                showcaseStatus.type === 'success'
+                  ? 'bg-emerald-500/10 text-emerald-500 border border-emerald-500/20'
+                  : 'bg-rose-500/10 text-rose-500 border border-rose-500/20'
+              }`}
+            >
+              {showcaseStatus.text}
+            </div>
+          )}
+
+          <div className="space-y-2">
+            <label htmlFor="public-bio" className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+              Public bio
+            </label>
+            <textarea
+              id="public-bio"
+              value={publicBio}
+              onChange={(event) => setPublicBio(event.target.value.slice(0, 280))}
+              rows={3}
+              maxLength={280}
+              placeholder="Share the work you want people to see."
+              className="w-full px-3.5 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100 transition-colors resize-none"
+            />
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 text-right">{publicBio.length}/280</p>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-sm font-medium text-zinc-800 dark:text-zinc-200">Public links</label>
+              <button
+                type="button"
+                onClick={() => setPublicLinkRows((rows) => (rows.length >= 4 ? rows : [...rows, { label: '', url: '' }]))}
+                disabled={publicLinkRows.length >= 4 || savingShowcase}
+                className="text-xs font-semibold text-orange-600 dark:text-orange-400 disabled:opacity-40"
+              >
+                Add link
+              </button>
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">HTTPS links only. Add up to four public destinations.</p>
+            {publicLinkRows.length === 0 ? (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">No public links added.</p>
+            ) : (
+              <div className="space-y-2">
+                {publicLinkRows.map((row, index) => (
+                  <div key={index} className="grid grid-cols-1 sm:grid-cols-[140px_1fr_auto] gap-2">
+                    <input
+                      value={row.label}
+                      onChange={(event) => setPublicLinkRows((rows) => rows.map((item, itemIndex) => itemIndex === index ? { ...item, label: event.target.value.slice(0, 40) } : item))}
+                      placeholder="Label"
+                      aria-label={`Public link ${index + 1} label`}
+                      className="min-h-[40px] px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100"
+                    />
+                    <input
+                      value={row.url}
+                      onChange={(event) => setPublicLinkRows((rows) => rows.map((item, itemIndex) => itemIndex === index ? { ...item, url: event.target.value.slice(0, 500) } : item))}
+                      placeholder="https://example.com/work"
+                      aria-label={`Public link ${index + 1} URL`}
+                      inputMode="url"
+                      className="min-h-[40px] px-3 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 text-zinc-900 dark:text-zinc-100"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setPublicLinkRows((rows) => rows.filter((_, itemIndex) => itemIndex !== index))}
+                      className="min-h-[40px] px-3 text-xs font-semibold text-rose-500 border border-zinc-300 dark:border-zinc-700 rounded-lg"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-3">
+              <label className="text-sm font-medium text-zinc-800 dark:text-zinc-200">Featured achievements</label>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">{featuredAchievementIds.length}/4 pinned</span>
+            </div>
+            {unlockedBadges.length > 0 ? (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {unlockedBadges.slice(0, 12).map((badge) => {
+                  const selected = featuredAchievementIds.includes(badge.id);
+                  const disabled = !selected && featuredAchievementIds.length >= 4;
+                  return (
+                    <button
+                      key={badge.id}
+                      type="button"
+                      aria-pressed={selected}
+                      disabled={disabled || savingShowcase}
+                      onClick={() => handleToggleFeaturedAchievement(badge.id)}
+                      className={`min-h-[44px] rounded-lg border px-3 py-2 text-left transition-colors disabled:opacity-45 ${
+                        selected
+                          ? 'border-orange-500/60 bg-orange-500/10 text-orange-700 dark:text-orange-300'
+                          : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 text-zinc-700 dark:text-zinc-300'
+                      }`}
+                    >
+                      <span className="block text-xs font-semibold">{badge.name}</span>
+                      <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">{badge.game || 'SunShade'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                Unlock an achievement in Hub or arcade apps to pin it here.
+              </p>
+            )}
+          </div>
+
+          {publicProfileEnabled && publicProfileUrl && (
+            <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-4">
+              <p className="text-xs font-semibold uppercase tracking-wide text-orange-600 dark:text-orange-400 mb-2">Public profile preview</p>
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                <code className="flex-1 break-all text-xs text-zinc-700 dark:text-zinc-300">{publicProfileUrl}</code>
+                <button
+                  type="button"
+                  onClick={handleCopyPublicUrl}
+                  className="min-h-[36px] px-3 py-2 bg-orange-600 hover:bg-orange-500 text-white font-semibold rounded-lg transition-colors flex items-center justify-center gap-2 text-xs shrink-0"
+                >
+                  <Copy size={14} />
+                  {copyStatus || 'Copy link'}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {publicProfileEnabled && !publicProfileUrl && (
+            <p className="text-sm text-amber-600 dark:text-amber-400">
+              A username is required before your public profile URL can be created.
+            </p>
+          )}
+
+          <button
+            type="button"
+            onClick={() => handleSavePublicShowcase()}
+            disabled={savingShowcase}
+            className="px-4 py-2 bg-orange-600 hover:bg-orange-500 disabled:opacity-50 text-white font-semibold text-xs rounded-lg transition-colors"
+          >
+            {savingShowcase ? 'Saving Public Showcase...' : 'Save Public Showcase'}
+          </button>
         </div>
 
         {/* Change Password in Settings */}
