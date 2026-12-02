@@ -19,6 +19,7 @@ import {
   type ActiveCabinetState,
   type ShowdownBundle,
 } from '../../../../lib/arcade/arcadeSessionService';
+import { ServerArcadeCabinetRuntime } from '../../../../lib/arcade/serverArcadeRuntime';
 
 export interface UseArcadeDeckSessionOptions {
   userId?: string | null;
@@ -87,7 +88,8 @@ export function useArcadeDeckSession({
     () => initialCastBadges ?? []
   );
 
-  const runtimeRef = useRef<ArcadeCabinetRuntime | null>(null);
+  const runtimeRef = useRef<ArcadeCabinetRuntime | ServerArcadeCabinetRuntime | null>(null);
+  const bootInFlightRef = useRef(false);
   const bootedSeedSignatureRef = useRef<string | null>(null);
   const effectiveMiracleSeed = externalMiracleSeed ?? internalMiracleSeed;
 
@@ -101,19 +103,37 @@ export function useArcadeDeckSession({
         return;
       }
 
+      if (bootInFlightRef.current) return;
+      bootInFlightRef.current = true;
       setStatusError(null);
       setResultBanner(null);
       setIsSkillOverlayOpen(false);
       setActiveSkillPreview(null);
 
-      const runtime = new ArcadeCabinetRuntime({
-        cartridge,
-        playerId: userId || 'guest-citizen',
-        miracleSnapshot: miracleSeed,
-      });
+      let runtime: ArcadeCabinetRuntime | ServerArcadeCabinetRuntime;
+      const authRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (userId && authRes.data.session?.access_token && !miracleSeed) {
+        try {
+          runtime = await ServerArcadeCabinetRuntime.start({
+            cartridge,
+            playerId: userId,
+          });
+        } catch (err: any) {
+          setStatusError(err?.message || 'Unable to start authoritative arcade match.');
+          bootInFlightRef.current = false;
+          return;
+        }
+      } else {
+        runtime = new ArcadeCabinetRuntime({
+          cartridge,
+          playerId: userId || 'guest-citizen',
+          miracleSnapshot: miracleSeed,
+        });
+      }
       runtimeRef.current = runtime;
       const snapshot = await runtime.getSnapshot();
       setCabinetState(snapshot);
+      bootInFlightRef.current = false;
     },
     [userId]
   );
@@ -239,10 +259,16 @@ export function useArcadeDeckSession({
       void supabase.auth.getSession().then(async ({ data }) => {
         const token = data.session?.access_token;
         if (!token) throw new Error('Sign in again before publishing this Showdown Reel.');
-        const res = await fetch('/api/arcade/showdown-reel', {
+        if (!(runtimeRef.current instanceof ServerArcadeCabinetRuntime)) return;
+        const res = await fetch('/api/arcade/server-match', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-          body: JSON.stringify({ bundle, isPublic: true }),
+          body: JSON.stringify({
+            action: 'finalize_showdown',
+            matchId: bundle.matchId,
+            bundle,
+            isPublic: true,
+          }),
         });
         if (!res.ok) {
           const body = await res.json().catch(() => ({}));
