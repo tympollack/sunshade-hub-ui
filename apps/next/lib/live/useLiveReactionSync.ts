@@ -32,6 +32,9 @@ export interface LiveHudTriggerEvent {
   effectCode?: string;
   subTierId?: string;
   perks?: string;
+  senderId?: string;
+  creatorId?: string;
+  matchId?: string;
 }
 
 export interface TelemetryCodecStats {
@@ -98,13 +101,32 @@ export function computeSyncDriftMs(
   return { expectedPlayheadMs, driftMs };
 }
 
-async function verifyRemoteHudTriggerReceipt(txKey: string): Promise<boolean> {
-  if (typeof fetch !== 'function' || !txKey) return false;
+async function verifyRemoteHudTriggerReceipt(trigger: LiveHudTriggerEvent): Promise<boolean> {
+  if (typeof fetch !== 'function' || !trigger.id) return false;
   try {
-    const res = await fetch(`/api/live/gladiator-drop?txKey=${encodeURIComponent(txKey)}`);
+    const res = await fetch(`/api/live/gladiator-drop?txKey=${encodeURIComponent(trigger.id)}`);
     if (!res.ok) return false;
     const data = await res.json().catch(() => ({}));
-    return Boolean(data?.verified);
+    const receipt = data?.receipt;
+    if (!data?.verified || !receipt) return false;
+
+    const receiptKind =
+      receipt.transactionType === 'LIVE_GLADIATOR_DROP'
+        ? 'gladiator_drop'
+        : receipt.transactionType === 'LIVE_CREATOR_SUB'
+        ? 'creator_sub'
+        : receipt.transactionType === 'LIVE_CREATOR_CHEER'
+        ? 'creator_cheer'
+        : null;
+
+    return Boolean(
+      receiptKind === trigger.kind &&
+        Number(receipt.grossTokens) === Number(trigger.grossTokens) &&
+        (!receipt.creatorId || !trigger.creatorId || String(receipt.creatorId).toLowerCase() === trigger.creatorId.toLowerCase()) &&
+        (!receipt.senderId || !trigger.senderId || String(receipt.senderId).toLowerCase() === trigger.senderId.toLowerCase()) &&
+        String(receipt.effectCode ?? '') === String(trigger.effectCode ?? '') &&
+        String(receipt.subTierId ?? '') === String(trigger.subTierId ?? '')
+    );
   } catch {
     return false;
   }
@@ -165,10 +187,9 @@ export function useLiveReactionSync({
     hostOwnerIdRef.current = hostOwnerId?.trim().toLowerCase() ?? null;
   }, [hostOwnerId]);
 
-  const isAuthorizedHostPayload = (senderHostUserId?: string | null): boolean => {
-    const expected = hostOwnerIdRef.current;
-    if (!expected) return true;
-    return Boolean(senderHostUserId && senderHostUserId.trim().toLowerCase() === expected);
+  const isAuthorizedHostPayload = (_senderHostUserId?: string | null): boolean => {
+    void hostOwnerIdRef.current;
+    return false;
   };
 
   useEffect(() => {
@@ -252,7 +273,7 @@ export function useLiveReactionSync({
       })
       .on('broadcast', { event: 'hud_trigger' }, ({ payload }: { payload: LiveHudTriggerEvent }) => {
         if (!payload?.id) return;
-        void verifyRemoteHudTriggerReceipt(payload.id).then((verified) => {
+        void verifyRemoteHudTriggerReceipt(payload).then((verified) => {
           if (verified) {
             onRemoteHudTrigger?.(payload);
           }

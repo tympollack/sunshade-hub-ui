@@ -16,17 +16,34 @@ export async function GET(req: NextRequest) {
     const serviceClient = createServiceClient();
     const { data, error } = await serviceClient
       .from('hub_tokens_ledger')
-      .select('id, metadata')
+      .select('id, user_id, amount, transaction_type, metadata')
       .contains('metadata', { idempotency_key: txKey })
-      .limit(1);
+      .limit(5);
 
     if (error) {
       return NextResponse.json({ verified: false, error: error.message }, { status: 500 });
     }
 
+    const rows = Array.isArray(data) ? data : [];
+    const senderReceipt = rows.find((row: any) => Number(row.amount) < 0) ?? rows[0];
+    const metadata = senderReceipt?.metadata && typeof senderReceipt.metadata === 'object'
+      ? senderReceipt.metadata
+      : {};
+
     return NextResponse.json({
-      verified: Array.isArray(data) && data.length > 0,
+      verified: Boolean(senderReceipt),
       txKey,
+      receipt: senderReceipt
+        ? {
+            senderId: senderReceipt.user_id ?? null,
+            creatorId: metadata.creator_id ?? null,
+            grossTokens: Math.abs(Number(senderReceipt.amount ?? 0)),
+            effectCode: metadata.effect_code ?? null,
+            subTierId: metadata.sub_tier_id ?? null,
+            matchId: metadata.match_id ?? null,
+            transactionType: senderReceipt.transaction_type ?? null,
+          }
+        : null,
     });
   } catch (err: any) {
     return NextResponse.json(

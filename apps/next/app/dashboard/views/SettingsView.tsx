@@ -157,12 +157,16 @@ export function SettingsView({
     );
 
     try {
-      const res = await updateCitizenProfile({
-        publicProfileEnabled: nextEnabled,
-        publicBio,
-        publicLinks,
-        featuredAchievementIds,
-      });
+      const res = await updateCitizenProfile(
+        nextEnabled
+          ? {
+              publicProfileEnabled: nextEnabled,
+              publicBio,
+              publicLinks,
+              featuredAchievementIds,
+            }
+          : { publicProfileEnabled: false }
+      );
 
       if (!res.success) {
         throw new Error(res.error || 'Failed to update public showcase settings.');

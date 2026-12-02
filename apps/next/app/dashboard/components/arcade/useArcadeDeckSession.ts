@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '@digitalcanopy/supabase';
 import type {
   BankedStub,
   BlindCheckResult,
@@ -18,6 +19,7 @@ import {
   type ActiveCabinetState,
   type ShowdownBundle,
 } from '../../../../lib/arcade/arcadeSessionService';
+import { ServerArcadeCabinetRuntime } from '../../../../lib/arcade/serverArcadeRuntime';
 
 export interface UseArcadeDeckSessionOptions {
   userId?: string | null;
@@ -86,7 +88,8 @@ export function useArcadeDeckSession({
     () => initialCastBadges ?? []
   );
 
-  const runtimeRef = useRef<ArcadeCabinetRuntime | null>(null);
+  const runtimeRef = useRef<ArcadeCabinetRuntime | ServerArcadeCabinetRuntime | null>(null);
+  const bootInFlightRef = useRef(false);
   const bootedSeedSignatureRef = useRef<string | null>(null);
   const effectiveMiracleSeed = externalMiracleSeed ?? internalMiracleSeed;
 
@@ -100,19 +103,37 @@ export function useArcadeDeckSession({
         return;
       }
 
+      if (bootInFlightRef.current) return;
+      bootInFlightRef.current = true;
       setStatusError(null);
       setResultBanner(null);
       setIsSkillOverlayOpen(false);
       setActiveSkillPreview(null);
 
-      const runtime = new ArcadeCabinetRuntime({
-        cartridge,
-        playerId: userId || 'guest-citizen',
-        miracleSnapshot: miracleSeed,
-      });
+      let runtime: ArcadeCabinetRuntime | ServerArcadeCabinetRuntime;
+      const authRes = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+      if (userId && authRes.data.session?.access_token && !miracleSeed) {
+        try {
+          runtime = await ServerArcadeCabinetRuntime.start({
+            cartridge,
+            playerId: userId,
+          });
+        } catch (err: any) {
+          setStatusError(err?.message || 'Unable to start authoritative arcade match.');
+          bootInFlightRef.current = false;
+          return;
+        }
+      } else {
+        runtime = new ArcadeCabinetRuntime({
+          cartridge,
+          playerId: userId || 'guest-citizen',
+          miracleSnapshot: miracleSeed,
+        });
+      }
       runtimeRef.current = runtime;
       const snapshot = await runtime.getSnapshot();
       setCabinetState(snapshot);
+      bootInFlightRef.current = false;
     },
     [userId]
   );
@@ -234,6 +255,29 @@ export function useArcadeDeckSession({
   const buildShowdown = useCallback(() => {
     if (!runtimeRef.current) return;
     const bundle = runtimeRef.current.buildShowdownBundle();
+    if (userId) {
+      void supabase.auth.getSession().then(async ({ data }) => {
+        const token = data.session?.access_token;
+        if (!token) throw new Error('Sign in again before publishing this Showdown Reel.');
+        if (!(runtimeRef.current instanceof ServerArcadeCabinetRuntime)) return;
+        const res = await fetch('/api/arcade/server-match', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({
+            action: 'finalize_showdown',
+            matchId: bundle.matchId,
+            bundle,
+            isPublic: true,
+          }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || 'Failed to publish Showdown Reel.');
+        }
+      }).catch((err) => {
+        setStatusError(err?.message || 'Failed to publish Showdown Reel.');
+      });
+    }
     if (bundle.castBadges.length > 0) {
       setEarnedBadges((prev) => {
         const merged = new Map(prev.map((b) => [b.entryId, b]));
@@ -248,7 +292,7 @@ export function useArcadeDeckSession({
     } else {
       setActiveShowdown(bundle);
     }
-  }, [onOpenShowdownTheater]);
+  }, [onOpenShowdownTheater, userId]);
 
   const clearMiracleSeed = useCallback(() => {
     bootedSeedSignatureRef.current = null;

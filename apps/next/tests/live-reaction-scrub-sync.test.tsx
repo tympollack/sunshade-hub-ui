@@ -168,7 +168,7 @@ describe('TASK-LIVE-REACTION-SCRUB-SYNC: Live & VOD Reaction Timeline Sync', () 
     expect(driftMs).toBe(2200);
   });
 
-  it('syncs incoming Supabase Realtime playhead and reaction cues, and respects Free VOD Scrub lock', async () => {
+  it('rejects unauthenticated realtime host control while preserving local reaction cues', async () => {
     const context = buildLiveContext();
     const { unmount } = render(<SunShadeLiveStage context={context} />);
 
@@ -182,7 +182,7 @@ describe('TASK-LIVE-REACTION-SCRUB-SYNC: Live & VOD Reaction Timeline Sync', () 
       expect(screen.getByTestId('live-viewer-count')).toHaveTextContent('2 Watching');
     });
 
-    // Simulate incoming authorized host playhead_sync beyond 250ms drift threshold
+    // Public broadcast host payloads are not authenticated and must fail closed.
     const playheadCbs = mockHandlers.get('broadcast:playhead_sync') ?? [];
     for (const cb of playheadCbs) {
       cb({
@@ -195,11 +195,10 @@ describe('TASK-LIVE-REACTION-SCRUB-SYNC: Live & VOD Reaction Timeline Sync', () 
         },
       });
     }
-    await waitFor(() => {
-      expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:30 / 01:00');
-    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:00 / 01:00');
 
-    // Unauthorized playhead_sync from non-host user must be ignored
+    // Unauthorized playhead_sync from non-host user must also be ignored
     for (const cb of playheadCbs) {
       cb({
         payload: {
@@ -211,7 +210,7 @@ describe('TASK-LIVE-REACTION-SCRUB-SYNC: Live & VOD Reaction Timeline Sync', () 
         },
       });
     }
-    expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:30 / 01:00');
+    expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:00 / 01:00');
 
     // Forged hud_trigger without verified ledger receipt must be rejected
     vi.stubGlobal(
@@ -253,7 +252,7 @@ describe('TASK-LIVE-REACTION-SCRUB-SYNC: Live & VOD Reaction Timeline Sync', () 
         },
       });
     }
-    expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:30 / 01:00');
+    expect(screen.getByTestId('live-timecode')).toHaveTextContent('00:00 / 01:00');
 
     // Emit reaction cue & DCAST1 sync packet
     fireEvent.click(screen.getByTestId('emit-cue-clutch'));
