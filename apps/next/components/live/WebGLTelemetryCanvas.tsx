@@ -122,6 +122,32 @@ export function drawTelemetryFallback2D(
   ctx.stroke();
 }
 
+
+export function resolveDropEffectTelemetry(params: {
+  winProb: number;
+  dramaIndex: number;
+  hullIntegrity: number;
+  effectCode?: string | null;
+}): { winProb: number; dramaIndex: number; hullIntegrity: number } {
+  const { winProb, dramaIndex, hullIntegrity, effectCode } = params;
+  switch (effectCode) {
+    case 'HULL_SHIELD_BOOST':
+      return { winProb, dramaIndex, hullIntegrity: Math.min(100, hullIntegrity * 1.15) };
+    case 'DRAMA_SPIKE_MULTIPLIER':
+      return { winProb, dramaIndex: Math.min(100, dramaIndex * 1.5 + 8), hullIntegrity };
+    case 'SUBSEED_LUCK_BOOST':
+      return { winProb: Math.min(1, winProb + 0.05), dramaIndex, hullIntegrity };
+    case 'FULL_ARENA_SUPPLY':
+      return {
+        winProb: Math.min(1, winProb + 0.05),
+        dramaIndex: Math.min(100, dramaIndex * 1.35 + 6),
+        hullIntegrity: Math.min(100, hullIntegrity * 1.15),
+      };
+    default:
+      return { winProb, dramaIndex, hullIntegrity };
+  }
+}
+
 export function WebGLTelemetryCanvas({
   creatorName,
   syncState,
@@ -139,11 +165,21 @@ export function WebGLTelemetryCanvas({
     return () => onCanvasReady?.(null);
   }, [onCanvasReady]);
 
-  const winProb = syncState?.interpolatedWinProbability ?? 0;
-  const dramaIndex = syncState?.interpolatedDramaIndex ?? 0;
+  const rawWinProb = syncState?.interpolatedWinProbability ?? 0;
+  const rawDramaIndex = syncState?.interpolatedDramaIndex ?? 0;
   const score = syncState?.interpolatedScore ?? 0;
   const activeKf = syncState?.activeKeyframe ?? null;
   const activeFrame = syncState?.activeFrame ?? null;
+  const rawHullIntegrity = Number(activeFrame?.stateDelta?.hullIntegrity ?? 100);
+  const effectedTelemetry = resolveDropEffectTelemetry({
+    winProb: rawWinProb,
+    dramaIndex: rawDramaIndex,
+    hullIntegrity: Number.isFinite(rawHullIntegrity) ? rawHullIntegrity : 100,
+    effectCode: activeDropEffect,
+  });
+  const winProb = effectedTelemetry.winProb;
+  const dramaIndex = effectedTelemetry.dramaIndex;
+  const hullIntegrity = effectedTelemetry.hullIntegrity;
   const hasTelemetry = Boolean(syncState && (activeFrame || activeKf || isLiveActive));
 
   useEffect(() => {
@@ -328,6 +364,12 @@ export function WebGLTelemetryCanvas({
           </p>
           <p data-testid="live-stage-drama" className="text-sm sm:text-base font-black text-orange-400 font-mono">
             {dramaIndex.toFixed(1)}
+          </p>
+        </div>
+        <div className="px-3 py-2 rounded-xl bg-zinc-950/85 border border-zinc-800/90 backdrop-blur-md">
+          <p className="text-[10px] text-zinc-400 uppercase font-semibold">Hull Shield</p>
+          <p data-testid="live-stage-hull-shield" className="text-sm sm:text-base font-black text-emerald-400 font-mono">
+            {`${hullIntegrity.toFixed(1)}%`}
           </p>
         </div>
         <div className="hidden sm:block px-3 py-2 rounded-xl bg-zinc-950/85 border border-zinc-800/90 backdrop-blur-md">

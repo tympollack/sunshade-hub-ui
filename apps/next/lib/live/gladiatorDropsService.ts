@@ -124,9 +124,24 @@ export function buildHudTriggerEvent(params: {
   effectCode?: string;
   subTierId?: string;
   perks?: string;
+  senderId?: string;
+  creatorId?: string;
+  matchId?: string;
 }): LiveHudTriggerEvent {
-  const { id, actionType, senderName, creatorName, label, split, effectCode, subTierId, perks } =
-    params;
+  const {
+    id,
+    actionType,
+    senderName,
+    creatorName,
+    label,
+    split,
+    effectCode,
+    subTierId,
+    perks,
+    senderId,
+    creatorId,
+    matchId,
+  } = params;
   const prefix =
     actionType === 'creator_sub'
       ? '👑 NEW SUB'
@@ -145,6 +160,9 @@ export function buildHudTriggerEvent(params: {
     effectCode,
     subTierId,
     perks,
+    senderId,
+    creatorId,
+    matchId,
   };
 }
 
@@ -296,179 +314,33 @@ export async function executeCreatorSplitTransaction(params: {
   const split = calculateCreatorRevenueSplit(effectiveTokens);
   const cleanKey = idempotencyKey.trim();
 
-  // Check idempotency via existing hub_tokens_ledger metadata key
-  const { data: existingLedger, error: existingErr } = await supabaseClient
-    .from('hub_tokens_ledger')
-    .select('id, metadata')
-    .eq('user_id', normSenderId)
-    .contains('metadata', { idempotency_key: cleanKey })
-    .limit(1);
+  const normalizedMatchId = matchId && UUID_REGEX.test(matchId) ? matchId : null;
+  const { data: rpcResult, error: rpcError } = await supabaseClient.rpc('execute_live_contribution', {
+    p_sender_id: normSenderId,
+    p_creator_id: normCreatorId,
+    p_action_type: actionType,
+    p_gross_tokens: split.grossTokens,
+    p_idempotency_key: cleanKey,
+    p_match_id: normalizedMatchId,
+    p_effect_code: effectCode ?? null,
+    p_item_label: itemLabel,
+    p_sender_name: senderName,
+    p_creator_name: creatorName,
+    p_sub_tier_id: subTierId ?? null,
+    p_perks: perks ?? null,
+  });
 
-  if (existingErr) {
-    throw new Error(`Failed to verify transaction idempotency: ${existingErr.message}`);
+  if (rpcError) {
+    throw new Error(rpcError.message || 'Failed to execute atomic live contribution.');
   }
 
-  if (Array.isArray(existingLedger) && existingLedger.length > 0) {
-    const { data: walletNow } = await supabaseClient
-      .from('user_token_wallets')
-      .select('utility_balance')
-      .eq('user_id', normSenderId)
-      .maybeSingle();
-
-    return {
-      success: true,
-      idempotentReplay: true,
-      split,
-      senderRemainingBalance: Number(walletNow?.utility_balance ?? 0),
-      hudTrigger: buildHudTriggerEvent({
-        id: cleanKey,
-        actionType,
-        senderName,
-        creatorName,
-        label: itemLabel,
-        split,
-        effectCode,
-        subTierId,
-        perks,
-      }),
-    };
-  }
-
-  // 1. Verify sender closed-loop utility_balance (never touch work_rebate_token)
-  const { data: senderWallet, error: senderWalletErr } = await supabaseClient
-    .from('user_token_wallets')
-    .select('utility_balance')
-    .eq('user_id', normSenderId)
-    .maybeSingle();
-
-  if (senderWalletErr) {
-    throw new Error(`Failed to fetch sender utility wallet: ${senderWalletErr.message}`);
-  }
-
-  const senderBalance = Number(senderWallet?.utility_balance ?? 0);
-  if (senderBalance < split.grossTokens) {
-    throw new Error(
-      `Insufficient utility balance. Available: ${senderBalance} HT, Required: ${split.grossTokens} HT.`
-    );
-  }
-
-  const nextSenderBalance = senderBalance - split.grossTokens;
-  const nowIso = new Date().toISOString();
-
-  // 2. Optimistically debit sender utility_balance
-  const { data: debitedRows, error: debitErr } = await supabaseClient
-    .from('user_token_wallets')
-    .update({ utility_balance: nextSenderBalance, updated_at: nowIso })
-    .eq('user_id', normSenderId)
-    .eq('utility_balance', senderBalance)
-    .select('utility_balance');
-
-  if (debitErr) {
-    throw new Error(`Failed to debit sender utility wallet: ${debitErr.message}`);
-  }
-  if (Array.isArray(debitedRows) && debitedRows.length === 0) {
-    throw new Error('Concurrent wallet update detected; please retry.');
-  }
-
-  // 3. Optimistically credit creator 95% share with CAS retries
-  let creatorCredit: { prevBalance: number; nextBalance: number };
-  try {
-    creatorCredit = await creditCreatorWalletAtomically(
-      supabaseClient,
-      normCreatorId,
-      split.creatorShareTokens,
-      nowIso
-    );
-  } catch (err) {
-    await rollbackSenderWallet(supabaseClient, normSenderId, nextSenderBalance, senderBalance, nowIso);
-    throw err;
-  }
-
-  // 4. Append-only hub_tokens_ledger records for sender debit + creator 95% credit
-  const txTypeMap: Record<LiveContributionType, string> = {
-    gladiator_drop: 'LIVE_GLADIATOR_DROP',
-    creator_cheer: 'LIVE_CREATOR_CHEER',
-    creator_sub: 'LIVE_CREATOR_SUB',
-  };
-
-  const { error: ledgerErr } = await supabaseClient.from('hub_tokens_ledger').insert([
-    {
-      user_id: normSenderId,
-      token_class: 'utility_token',
-      transaction_type: txTypeMap[actionType],
-      amount: -split.grossTokens,
-      description: `${itemLabel} sent to ${creatorName}`,
-      metadata: {
-        idempotency_key: cleanKey,
-        creator_id: normCreatorId,
-        drop_id: dropId ?? null,
-        effect_code: effectCode ?? null,
-        sub_tier_id: subTierId ?? null,
-        perks: perks ?? null,
-        split_ratio: '95/5',
-        creator_share_tokens: split.creatorShareTokens,
-        platform_share_tokens: split.platformShareTokens,
-      },
-      created_at: nowIso,
-    },
-    {
-      user_id: normCreatorId,
-      token_class: 'utility_token',
-      transaction_type: 'LIVE_CREATOR_PAYOUT_95PCT',
-      amount: split.creatorShareTokens,
-      description: `95% Live Payout (${itemLabel}) from ${senderName}`,
-      metadata: {
-        idempotency_key: `${cleanKey}:creator`,
-        sender_id: normSenderId,
-        gross_tokens: split.grossTokens,
-        platform_fee_tokens: split.platformShareTokens,
-      },
-      created_at: nowIso,
-    },
-  ]);
-
-  if (ledgerErr) {
-    await rollbackCreatorWallet(
-      supabaseClient,
-      normCreatorId,
-      creatorCredit.nextBalance,
-      creatorCredit.prevBalance,
-      nowIso
-    );
-    await rollbackSenderWallet(supabaseClient, normSenderId, nextSenderBalance, senderBalance, nowIso);
-    throw new Error(`Failed to record split ledger entries: ${ledgerErr.message}`);
-  }
-
-  // 5. Persist into hub.cheer_transactions when matchId is a valid UUID
-  if (matchId && UUID_REGEX.test(matchId) && typeof supabaseClient.schema === 'function') {
-    const { error: cheerErr } = await supabaseClient
-      .schema('hub')
-      .from('cheer_transactions')
-      .insert({
-        sender_id: normSenderId,
-        pilot_id: normCreatorId,
-        match_id: matchId,
-        amount: split.grossTokens,
-        idempotency_key: cleanKey,
-      });
-    if (cheerErr && !cheerErr.message?.includes('duplicate')) {
-      await rollbackCreatorWallet(
-        supabaseClient,
-        normCreatorId,
-        creatorCredit.nextBalance,
-        creatorCredit.prevBalance,
-        nowIso
-      );
-      await rollbackSenderWallet(supabaseClient, normSenderId, nextSenderBalance, senderBalance, nowIso);
-      throw new Error(`Failed to persist cheer transaction: ${cheerErr.message}`);
-    }
-  }
+  const senderRemainingBalance = Number(rpcResult?.sender_remaining_balance ?? 0);
 
   return {
     success: true,
-    idempotentReplay: false,
+    idempotentReplay: rpcResult?.status === 'already_processed',
     split,
-    senderRemainingBalance: nextSenderBalance,
+    senderRemainingBalance,
     hudTrigger: buildHudTriggerEvent({
       id: cleanKey,
       actionType,
@@ -479,6 +351,9 @@ export async function executeCreatorSplitTransaction(params: {
       effectCode,
       subTierId,
       perks,
+      senderId: normSenderId,
+      creatorId: normCreatorId,
+      matchId,
     }),
   };
 }

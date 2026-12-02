@@ -132,7 +132,7 @@ export class ArcadeCabinetRuntime {
     this.matchId =
       options.miracleSnapshot?.matchId ??
       options.matchId ??
-      `match_${options.cartridge.id}_${generateRandomHex(8)}`;
+      (globalThis.crypto?.randomUUID?.() ?? `match_${options.cartridge.id}_${generateRandomHex(8)}`);
     this.rootSeed =
       options.miracleSnapshot?.rootSeed ??
       options.rootSeed ??

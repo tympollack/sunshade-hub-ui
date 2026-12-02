@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { supabase } from '@digitalcanopy/supabase';
 import type {
   BankedStub,
   BlindCheckResult,
@@ -234,6 +235,23 @@ export function useArcadeDeckSession({
   const buildShowdown = useCallback(() => {
     if (!runtimeRef.current) return;
     const bundle = runtimeRef.current.buildShowdownBundle();
+    if (userId) {
+      void supabase.auth.getSession().then(async ({ data }) => {
+        const token = data.session?.access_token;
+        if (!token) throw new Error('Sign in again before publishing this Showdown Reel.');
+        const res = await fetch('/api/arcade/showdown-reel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ bundle, isPublic: true }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => ({}));
+          throw new Error(body.error || 'Failed to publish Showdown Reel.');
+        }
+      }).catch((err) => {
+        setStatusError(err?.message || 'Failed to publish Showdown Reel.');
+      });
+    }
     if (bundle.castBadges.length > 0) {
       setEarnedBadges((prev) => {
         const merged = new Map(prev.map((b) => [b.entryId, b]));
@@ -248,7 +266,7 @@ export function useArcadeDeckSession({
     } else {
       setActiveShowdown(bundle);
     }
-  }, [onOpenShowdownTheater]);
+  }, [onOpenShowdownTheater, userId]);
 
   const clearMiracleSeed = useCallback(() => {
     bootedSeedSignatureRef.current = null;

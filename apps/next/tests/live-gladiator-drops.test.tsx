@@ -94,6 +94,43 @@ function buildMockWalletDb(initialSenderBalance = 1000, initialCreatorBalance = 
         }),
       })),
     })),
+    rpc: vi.fn((_name: string, args: any) => {
+      const key = args.p_idempotency_key;
+      if (ledgerRows.some((row) => row.metadata?.idempotency_key === key)) {
+        return Promise.resolve({
+          data: { status: 'already_processed', sender_remaining_balance: balances[args.p_sender_id] ?? 0 },
+          error: null,
+        });
+      }
+      const gross = Number(args.p_gross_tokens);
+      const creatorShare = Math.round(gross * 0.95);
+      if ((balances[args.p_sender_id] ?? 0) < gross) {
+        return Promise.resolve({ data: null, error: { message: 'Insufficient utility balance' } });
+      }
+      balances[args.p_sender_id] -= gross;
+      balances[args.p_creator_id] = (balances[args.p_creator_id] ?? 0) + creatorShare;
+      ledgerRows.push(
+        {
+          user_id: args.p_sender_id,
+          token_class: 'utility_token',
+          transaction_type: args.p_action_type === 'gladiator_drop' ? 'LIVE_GLADIATOR_DROP' : 'LIVE_CREATOR_CHEER',
+          amount: -gross,
+          metadata: { idempotency_key: key, creator_id: args.p_creator_id, effect_code: args.p_effect_code },
+        },
+        {
+          user_id: args.p_creator_id,
+          token_class: 'utility_token',
+          transaction_type: 'LIVE_CREATOR_PAYOUT_95PCT',
+          amount: creatorShare,
+          metadata: { idempotency_key: `${key}:creator` },
+        }
+      );
+      if (args.p_match_id) cheerRows.push({ match_id: args.p_match_id, idempotency_key: key });
+      return Promise.resolve({
+        data: { status: 'processed', sender_remaining_balance: balances[args.p_sender_id] },
+        error: null,
+      });
+    }),
     _balances: balances,
     _ledgerRows: ledgerRows,
     _cheerRows: cheerRows,
@@ -149,7 +186,7 @@ describe('TASK-LIVE-GLADIATOR-DROPS: Audience Gladiator Drops & 95/5 Creator Spl
     expect(res.hudTrigger.effectCode).toBe('DRAMA_SPIKE_MULTIPLIER');
   });
 
-  it('blocks noncanonical case-variant self-payments and rolls back wallets on ledger failure', async () => {
+  it('blocks noncanonical self-payments and preserves balances when the atomic RPC fails', async () => {
     const db = buildMockWalletDb(1000, 200);
     await expect(
       executeCreatorSplitTransaction({
@@ -164,19 +201,7 @@ describe('TASK-LIVE-GLADIATOR-DROPS: Audience Gladiator Drops & 95/5 Creator Spl
       })
     ).rejects.toThrow(/themselves/i);
 
-    // Force ledger insert failure and verify both sender and creator balances roll back
-    const origFrom = db.from;
-    db.from = vi.fn((table: string) => {
-      if (table === 'hub_tokens_ledger') {
-        const base = origFrom(table);
-        return {
-          ...base,
-          insert: vi.fn().mockResolvedValue({ error: { message: 'ledger write failed' } }),
-        };
-      }
-      return origFrom(table);
-    });
-
+    db.rpc = vi.fn().mockResolvedValue({ data: null, error: { message: 'atomic write failed' } });
     await expect(
       executeCreatorSplitTransaction({
         senderId: 'sender-1',
@@ -188,11 +213,12 @@ describe('TASK-LIVE-GLADIATOR-DROPS: Audience Gladiator Drops & 95/5 Creator Spl
         idempotencyKey: 'rollback-key',
         supabaseClient: db,
       })
-    ).rejects.toThrow(/ledger write failed/);
+    ).rejects.toThrow(/atomic write failed/);
 
     expect(db._balances['sender-1']).toBe(1000);
     expect(db._balances['creator-1']).toBe(200);
   });
+
 
   it('verifies transaction receipt via GET /api/live/gladiator-drop', async () => {
     mockServiceClient.mockReturnValue({
