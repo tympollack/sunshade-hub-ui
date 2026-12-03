@@ -94,15 +94,18 @@ export default function ResetPasswordClient() {
 
   const recoveryFailedRef = useRef(false);
 
+  const searchParamsString = searchParams?.toString() ?? '';
+
   // Check auth recovery session on mount (supports hash tokens, auth code params, and existing sessions)
   useEffect(() => {
     let isMounted = true;
+    const currentSearchParams = new URLSearchParams(searchParamsString);
 
     const initAuthRecovery = async () => {
       try {
         // 1. Inspect URL search params for errors or codes
         const queryError =
-          searchParams.get('error_description') || searchParams.get('error');
+          currentSearchParams.get('error_description') || currentSearchParams.get('error');
         if (queryError && isMounted) {
           recoveryFailedRef.current = true;
           setError(decodeURIComponent(queryError.replace(/\+/g, ' ')));
@@ -166,7 +169,7 @@ export default function ResetPasswordClient() {
         }
 
         // 3. Fallback: inspect search params for code or token_hash
-        const codeParam = searchParams.get('code');
+        const codeParam = currentSearchParams.get('code');
         if (codeParam) {
           const { data: exchangeData, error: exchangeError } =
             await supabase.auth.exchangeCodeForSession(codeParam);
@@ -193,9 +196,9 @@ export default function ResetPasswordClient() {
           }
         }
 
-        const tokenHash = searchParams.get('token_hash');
+        const tokenHash = currentSearchParams.get('token_hash');
         if (tokenHash) {
-          const type = (searchParams.get('type') as any) || 'recovery';
+          const type = (currentSearchParams.get('type') as any) || 'recovery';
           const { data: otpData, error: otpError } =
             await supabase.auth.verifyOtp({
               token_hash: tokenHash,
@@ -225,13 +228,20 @@ export default function ResetPasswordClient() {
           }
         }
 
-        // 4. Check active browser/cookie session
+        // 4. Check active browser/cookie session (never revive if explicit recovery failed)
+        if (recoveryFailedRef.current) {
+          if (isMounted) {
+            setHasSession(false);
+          }
+          return;
+        }
+
         const {
           data: { session },
         } = await supabase.auth.getSession();
 
         if (isMounted) {
-          if (session) {
+          if (session && !recoveryFailedRef.current) {
             setHasSession(true);
             setSessionData(session);
           } else {
@@ -265,7 +275,7 @@ export default function ResetPasswordClient() {
       isMounted = false;
       subscription.unsubscribe();
     };
-  }, [searchParams]);
+  }, [searchParamsString]);
 
   const performRedirect = (target: string, session?: any) => {
     const resolved = resolvePostAuthRedirectUrl(target, session);
@@ -402,20 +412,22 @@ export default function ResetPasswordClient() {
 
   return (
     <div
-      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-orange-500/30 selection:text-white relative overflow-hidden my-auto"
+      className="min-h-screen w-full flex flex-col items-center justify-center p-4 sm:p-6 selection:bg-orange-500/30 selection:text-white relative overflow-x-hidden my-auto"
       style={{
         background: 'radial-gradient(ellipse at top, #1c140e 0%, #111111 50%, #0a0a0a 100%)',
       }}
     >
       {/* Ambient Backdrop Glows */}
-      <div
-        className="absolute w-96 h-96 rounded-full blur-3xl pointer-events-none -top-20 -left-20 opacity-35"
-        style={{ background: 'radial-gradient(circle, rgba(234,88,12,0.3) 0%, transparent 70%)' }}
-      />
-      <div
-        className="absolute w-96 h-96 rounded-full blur-3xl pointer-events-none -bottom-20 -right-20 opacity-30"
-        style={{ background: 'radial-gradient(circle, rgba(249,115,22,0.2) 0%, transparent 70%)' }}
-      />
+      <div aria-hidden="true" className="pointer-events-none fixed inset-0">
+        <div
+          className="absolute w-72 h-72 rounded-full blur-3xl top-0 left-0 opacity-35"
+          style={{ background: 'radial-gradient(circle, rgba(234,88,12,0.3) 0%, transparent 70%)' }}
+        />
+        <div
+          className="absolute w-72 h-72 rounded-full blur-3xl bottom-0 right-0 opacity-30"
+          style={{ background: 'radial-gradient(circle, rgba(249,115,22,0.2) 0%, transparent 70%)' }}
+        />
+      </div>
 
       <div className="relative z-10 w-full max-w-md p-6 sm:p-8 rounded-3xl bg-zinc-900/90 backdrop-blur-xl border border-orange-500/30 shadow-2xl shadow-orange-950/20 space-y-6 animate-in fade-in zoom-in-95 duration-300 mx-auto">
         {/* Header Branding */}
@@ -515,11 +527,7 @@ export default function ResetPasswordClient() {
 
             <Link
               href={forgotPasswordLink}
-              className="w-full flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-xs font-bold text-white shadow-lg transition-all hover:scale-[1.01] active:scale-95 border border-orange-500/40 text-center"
-              style={{
-                background: 'linear-gradient(135deg, #ea580c 0%, #c2410c 100%)',
-                boxShadow: '0 4px 16px rgba(234,88,12,0.35)',
-              }}
+              className="w-full min-h-[44px] flex items-center justify-center gap-2 py-3 px-5 rounded-xl text-xs font-bold text-white bg-orange-700 hover:bg-orange-600 shadow-lg transition-all hover:scale-[1.01] active:scale-95 border border-orange-500/40 text-center"
             >
               <Key className="w-4 h-4" />
               <span>Request New Reset Link</span>

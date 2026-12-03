@@ -10,7 +10,47 @@ import type {
   HubNotification,
 } from './types';
 
+async function safeQueryReels(supabase: any, userId: string) {
+  if (typeof supabase?.schema !== 'function') {
+    return { cartridges: [], unlocks: [], castBadges: [] };
+  }
+  try {
+    const reelsSchema = supabase.schema('reels');
+    const [cartridgeRes, unlockRes, castRes] = await Promise.all([
+      reelsSchema.from('cartridges').select('*').eq('is_active', true).order('sort_order', { ascending: true }),
+      reelsSchema.from('user_cartridge_unlocks').select('cartridge_id').eq('user_id', userId),
+      reelsSchema.from('cast_ledger_entries').select('*').eq('user_id', userId).order('awarded_at', { ascending: false }).limit(20),
+    ]);
+    return {
+      cartridges: cartridgeRes?.data ?? [],
+      unlocks: (unlockRes?.data ?? []).map((r: any) => String(r.cartridge_id)),
+      castBadges: castRes?.data ?? [],
+    };
+  } catch {
+    return { cartridges: [], unlocks: [], castBadges: [] };
+  }
+}
+
 export async function getDashboardData(): Promise<DashboardData & { userId: string | null }> {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
+  if (!supabaseUrl || supabaseUrl.includes('placeholder.supabase.co')) {
+    return {
+      userId: null,
+      profile: null,
+      edgeNodes: [],
+      gameLibrary: [],
+      ledgerHistory: [],
+      gameStats: [],
+      hubAchievements: [],
+      chessAchievements: [],
+      userHubUnlocks: {},
+      userChessUnlocks: {},
+      hubEvents: [],
+      notifications: [],
+      featureFlags: normalizeFeatureFlags([]),
+    };
+  }
+
   const supabase = await createSSRClient();
 
   const [
@@ -42,7 +82,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
   }
 
   const [
-    { data: profileRow },
+    { data: profileRow, error: profileError },
     { data: edgeRows },
     { data: gameLibraryRows },
     { data: hubLedgerRows },
@@ -53,10 +93,11 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
     { data: userChessAchRows },
     { data: eventsRows },
     { data: broadcastRows },
+    reelsData,
   ] = await Promise.all([
     supabase
       .from('profiles')
-      .select('id, display_name, global_hub_tokens, critterverse_elo, status, wallet_address, reputation_score, created_at, role, citizen_tier')
+      .select('id, username, display_name, global_hub_tokens, critterverse_elo, status, wallet_address, reputation_score, created_at, role, citizen_tier, public_profile_enabled, public_bio, public_links, featured_achievement_ids')
       .eq('id', user.id)
       .maybeSingle(),
 
@@ -115,28 +156,48 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(10),
+
+    safeQueryReels(supabase, user.id),
   ]);
 
-  const profile: DashboardProfile | null = profileRow
+  // The public showcase columns ship in a database migration that may lag the
+  // Hub deployment during rollout. Retry with the pre-existing profile shape so
+  // the dashboard remains usable while still preferring the new fields.
+  let effectiveProfileRow: any = profileRow;
+  if (!effectiveProfileRow && profileError) {
+    const { data: legacyProfileRow } = await supabase
+      .from('profiles')
+      .select('id, username, display_name, global_hub_tokens, critterverse_elo, status, wallet_address, reputation_score, created_at, role, citizen_tier')
+      .eq('id', user.id)
+      .maybeSingle();
+    effectiveProfileRow = legacyProfileRow;
+  }
+
+  const profile: DashboardProfile | null = effectiveProfileRow
     ? {
         id: user.id,
-        display_name: profileRow.display_name,
+        display_name: effectiveProfileRow.display_name,
         email: user.email ?? '',
-        global_hub_tokens: profileRow.global_hub_tokens ?? 0,
-        critterverse_elo: profileRow.critterverse_elo ?? 1200,
-        status: profileRow.status ?? 'pending_invite',
-        wallet_address: profileRow.wallet_address ?? null,
-        reputation_score: profileRow.reputation_score ?? 100,
-        created_at: profileRow.created_at ?? new Date().toISOString(),
+        global_hub_tokens: effectiveProfileRow.global_hub_tokens ?? 0,
+        critterverse_elo: effectiveProfileRow.critterverse_elo ?? 1200,
+        status: effectiveProfileRow.status ?? 'pending_invite',
+        wallet_address: effectiveProfileRow.wallet_address ?? null,
+        reputation_score: effectiveProfileRow.reputation_score ?? 100,
+        created_at: effectiveProfileRow.created_at ?? new Date().toISOString(),
         citizen_tier:
-          profileRow.citizen_tier && profileRow.citizen_tier !== 'Active Citizen'
-            ? profileRow.citizen_tier
-            : (profileRow.global_hub_tokens ?? 0) >= 5000
+          effectiveProfileRow.citizen_tier && effectiveProfileRow.citizen_tier !== 'Active Citizen'
+            ? effectiveProfileRow.citizen_tier
+            : (effectiveProfileRow.global_hub_tokens ?? 0) >= 5000
             ? 'Founder Citizen'
-            : (profileRow.global_hub_tokens ?? 0) >= 1000
+            : (effectiveProfileRow.global_hub_tokens ?? 0) >= 1000
             ? 'Core Citizen'
             : 'Active Citizen',
         avatar_url: user.user_metadata?.avatar_url ?? null,
+        username: effectiveProfileRow.username ?? null,
+        public_profile_enabled: (effectiveProfileRow as any).public_profile_enabled ?? false,
+        public_bio: (effectiveProfileRow as any).public_bio ?? null,
+        public_links: (effectiveProfileRow as any).public_links ?? {},
+        featured_achievement_ids: (effectiveProfileRow as any).featured_achievement_ids ?? [],
       }
     : null;
 
@@ -214,7 +275,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
       category: 'announcement',
       title: 'Welcome to SunShade Hub Alpha',
       message: 'Welcome to the SunShade Network Genesis Hub. Connect edge nodes, explore multiplayer titles, and claim cross-app ecosystem rewards.',
-      created_at: profileRow?.created_at || new Date().toISOString(),
+      created_at: effectiveProfileRow?.created_at || new Date().toISOString(),
       link: '#',
       action_label: 'Explore Games',
     });
@@ -244,13 +305,13 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
   }
 
   // 5. Security notifications
-  if (profileRow?.wallet_address) {
+  if (effectiveProfileRow?.wallet_address) {
     notifications.push({
       id: 'notif-wallet-linked',
       category: 'security',
       title: 'Web3 Identity Wallet Linked',
-      message: `Your citizen account is verified with wallet ${profileRow.wallet_address.substring(0, 6)}...${profileRow.wallet_address.substring(profileRow.wallet_address.length - 4)}.`,
-      created_at: profileRow.created_at || new Date().toISOString(),
+      message: `Your citizen account is verified with wallet ${effectiveProfileRow.wallet_address.substring(0, 6)}...${effectiveProfileRow.wallet_address.substring(effectiveProfileRow.wallet_address.length - 4)}.`,
+      created_at: effectiveProfileRow.created_at || new Date().toISOString(),
     });
   }
 
@@ -268,5 +329,8 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
     hubEvents: (eventsRows ?? []) as any[],
     notifications,
     featureFlags,
+    arcadeCartridges: reelsData.cartridges as Array<Record<string, any>>,
+    arcadeUnlockedIds: reelsData.unlocks,
+    castLedgerEntries: reelsData.castBadges as Array<Record<string, any>>,
   };
 }

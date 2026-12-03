@@ -11,6 +11,11 @@ export interface DashboardProfile {
   citizen_tier?: string;
   gamer_tag?: string;
   avatar_url?: string | null;
+  username?: string | null;
+  public_profile_enabled?: boolean;
+  public_bio?: string | null;
+  public_links?: Record<string, string>;
+  featured_achievement_ids?: string[];
 }
 
 export interface EdgeNode {
@@ -142,4 +147,7 @@ export interface DashboardData {
   hubEvents: any[];
   notifications: HubNotification[];
   featureFlags?: Record<string, boolean>;
+  arcadeCartridges?: Array<Record<string, any>>;
+  arcadeUnlockedIds?: string[];
+  castLedgerEntries?: Array<Record<string, any>>;
 }
