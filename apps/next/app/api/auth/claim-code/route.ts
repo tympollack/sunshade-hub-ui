@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '../../../../lib/supabase-server';
 import { getHubBaseUrl, isTrustedRedirectHost } from '../../../../lib/env';
+import { validateProfileUsername } from '../../../../lib/username';
 
 function getSafeRedirectUrl(req: NextRequest, customRedirectUrl?: unknown): string {
   if (typeof customRedirectUrl === 'string') {
@@ -43,7 +44,15 @@ export async function POST(req: NextRequest) {
     const rawCode = body?.code;
     const rawEmail = body?.email;
     const fullName = typeof body?.fullName === 'string' ? body.fullName.trim() : '';
-    const username = typeof body?.username === 'string' ? body.username.trim() : '';
+    const rawUsername = typeof body?.username === 'string' ? body.username.trim() : '';
+    let username = '';
+    if (rawUsername) {
+      const usernameValidation = validateProfileUsername(rawUsername);
+      if (!usernameValidation.valid) {
+        return NextResponse.json({ error: usernameValidation.error }, { status: 400 });
+      }
+      username = usernameValidation.normalized;
+    }
     const password = typeof body?.password === 'string' ? body.password : '';
     const rawRedirect =
       typeof body?.redirect_to === 'string'
@@ -211,13 +220,26 @@ export async function POST(req: NextRequest) {
     // Upsert profile in public.profiles table
     if (authUserId) {
       const displayName = fullName || username || targetEmail.split('@')[0];
-      await serviceClient.from('profiles').upsert({
+      const { error: profileUpsertError } = await serviceClient.from('profiles').upsert({
         id: authUserId,
         email: targetEmail,
         display_name: displayName,
+        ...(username ? { username } : {}),
         status: 'active',
         updated_at: new Date().toISOString(),
       });
+      if (profileUpsertError) {
+        if (profileUpsertError.code === '23505' && username) {
+          return NextResponse.json(
+            { error: 'That username is already taken. Please choose another one.' },
+            { status: 409 }
+          );
+        }
+        return NextResponse.json(
+          { error: profileUpsertError.message || 'Failed to save citizen profile.' },
+          { status: 400 }
+        );
+      }
     }
 
     // 5. Generate magic login link with validated redirect origin

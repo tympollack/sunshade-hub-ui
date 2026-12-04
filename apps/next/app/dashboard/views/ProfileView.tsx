@@ -32,6 +32,7 @@ import type {
   GameLibraryItem,
 } from '../types';
 import { updateCitizenProfile } from '../actions/profile-actions';
+import { normalizeProfileUsername, validateProfileUsername } from '../../../lib/username';
 
 interface ProfileViewProps {
   profile: DashboardProfile | null;
@@ -67,8 +68,16 @@ export function ProfileView({
   const editFileInputRef = useRef<HTMLInputElement>(null);
 
   const [displayName, setDisplayName] = useState(profile?.display_name || '');
+  const [username, setUsername] = useState(profile?.username || '');
   const [walletAddress, setWalletAddress] = useState(profile?.wallet_address || '');
   const [avatarUrl, setAvatarUrl] = useState<string | null>(profile?.avatar_url || null);
+
+  React.useEffect(() => {
+    setDisplayName(profile?.display_name || '');
+    setUsername(profile?.username || '');
+    setWalletAddress(profile?.wallet_address || '');
+    setAvatarUrl(profile?.avatar_url || null);
+  }, [profile?.display_name, profile?.username, profile?.wallet_address, profile?.avatar_url]);
   const [isEditing, setIsEditing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
@@ -175,12 +184,29 @@ export function ProfileView({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsSaving(true);
     setSaveMessage(null);
+
+    const normalizedUsername = normalizeProfileUsername(username);
+    const currentUsername = profile?.username || '';
+    const shouldUpdateUsername = normalizedUsername !== currentUsername;
+
+    if (normalizedUsername) {
+      const validation = validateProfileUsername(normalizedUsername);
+      if (!validation.valid) {
+        setSaveMessage({ type: 'error', text: validation.error || 'Invalid username.' });
+        return;
+      }
+    } else if (profile?.public_profile_enabled) {
+      setSaveMessage({ type: 'error', text: 'A username is required while your public profile is enabled.' });
+      return;
+    }
+
+    setIsSaving(true);
 
     try {
       const res = await updateCitizenProfile({
         displayName: displayName,
+        ...(shouldUpdateUsername && normalizedUsername ? { username: normalizedUsername } : {}),
         walletAddress: walletAddress,
         avatarUrl: avatarUrl,
       });
@@ -188,10 +214,12 @@ export function ProfileView({
       if (!res.success) {
         setSaveMessage({ type: 'error', text: res.error || 'Failed to save changes.' });
       } else {
+        const persistedUsername = res.data?.username ?? (normalizedUsername || currentUsername || null);
         setSaveMessage({ type: 'success', text: 'Citizen identity updated successfully!' });
         setIsEditing(false);
         onProfileUpdate?.({
           display_name: displayName.trim(),
+          ...(persistedUsername ? { username: persistedUsername } : {}),
           wallet_address: walletAddress.trim() || null,
           avatar_url: avatarUrl,
         });
@@ -503,7 +531,14 @@ export function ProfileView({
               </div>
             </div>
 
-            <p className="text-sm text-zinc-500 dark:text-zinc-400 font-medium">{email}</p>
+            <div className="flex flex-wrap items-center justify-center md:justify-start gap-2 text-sm text-zinc-500 dark:text-zinc-400 font-medium">
+              <span>{email}</span>
+              {profile?.username && (
+                <span className="font-mono text-xs px-2 py-0.5 rounded-md bg-orange-500/10 text-orange-600 dark:text-orange-400 border border-orange-500/20">
+                  @{profile.username}
+                </span>
+              )}
+            </div>
 
             <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
               <div className="flex items-center gap-1.5 bg-zinc-100 dark:bg-zinc-800/60 px-2.5 py-1 rounded-md border border-zinc-200 dark:border-zinc-700/50">
@@ -560,7 +595,7 @@ export function ProfileView({
             onSubmit={handleSaveProfile}
             className="mt-6 pt-6 border-t border-zinc-200 dark:border-zinc-800/80 space-y-4 animate-in fade-in duration-200"
           >
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
                   Citizen Display Alias
@@ -574,6 +609,26 @@ export function ProfileView({
                   required
                   className="w-full px-3.5 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 dark:focus:border-orange-500 text-zinc-900 dark:text-zinc-100 transition-colors"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-zinc-700 dark:text-zinc-300 mb-1.5">
+                  Public Username
+                </label>
+                <input
+                  type="text"
+                  value={username}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
+                  placeholder="e.g. neocow"
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  className="w-full px-3.5 py-2 text-sm bg-zinc-50 dark:bg-zinc-900 border border-zinc-300 dark:border-zinc-700 rounded-lg outline-none focus:border-orange-500 dark:focus:border-orange-500 text-zinc-900 dark:text-zinc-100 font-mono transition-colors"
+                />
+                <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-1">
+                  3–32 lowercase letters, numbers, or underscores
+                </p>
               </div>
 
               <div>
