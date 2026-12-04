@@ -11,6 +11,7 @@ import {
   PrimaryButton,
   Skeleton,
 } from '@digitalcanopy/ui';
+import { HeaderAvatarButton } from './components/UniversalProfileCard';
 import { HubAuthGate } from '../login/HubAuthGate';
 import { OTAManager } from './OTAManager';
 import {
@@ -480,21 +481,12 @@ export default function DashboardClient({
                   {onlineCount} Online
                 </p>
               </div>
-              <button
-                type="button"
+              <HeaderAvatarButton
+                userId={currentProfile?.id ?? session?.user?.id}
+                fallbackUrl={currentProfile?.avatar_url}
+                displayName={currentProfile?.display_name ?? session?.user?.email}
                 onClick={() => setActiveView('Profile')}
-                className="w-9 h-9 min-w-[36px] min-h-[36px] rounded-full overflow-hidden bg-gradient-to-br from-orange-500 to-orange-700 dark:from-orange-600 dark:to-orange-800 flex items-center justify-center shadow-lg shadow-orange-500/20 border border-orange-400/30 hover:scale-105 transition-transform"
-                title="View Profile"
-                aria-label="View Profile"
-              >
-                {currentProfile?.avatar_url ? (
-                  <img src={currentProfile.avatar_url} alt="Profile Avatar" className="w-full h-full object-cover" />
-                ) : (
-                  <span className="font-bold text-sm text-white">
-                    {(currentProfile?.display_name ?? session?.user?.email ?? 'C').charAt(0).toUpperCase()}
-                  </span>
-                )}
-              </button>
+              />
             </div>
           </div>
         }
