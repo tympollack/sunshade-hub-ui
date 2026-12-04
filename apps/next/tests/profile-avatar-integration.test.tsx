@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { invalidateUserAvatarCache, primeUserAvatarCache } from '@digitalcanopy/ui';
 import { ProfileView } from '../app/dashboard/views/ProfileView';
+import { getAvatarStudioUrl } from '../lib/env';
 import type { DashboardProfile } from '../app/dashboard/types';
 
 vi.mock('next/navigation', () => ({
@@ -64,6 +65,8 @@ describe('SunShade Hub ProfileView Avatar Integration (TASK-AVATAR-COZY-HUB-WIRE
     );
 
     const editLink = screen.getByRole('link', { name: /Edit Avatar/i });
-    expect(editLink.getAttribute('href')).toBe('https://avatar.sunshade.icu');
+    expect(editLink.getAttribute('href')).toBe(getAvatarStudioUrl());
+    expect(getAvatarStudioUrl('hub-stag.sunshade.icu')).toBe('https://avatar-stag.sunshade.icu');
+    expect(getAvatarStudioUrl('hub.sunshade.icu')).toBe('https://avatar.sunshade.icu');
   });
 });

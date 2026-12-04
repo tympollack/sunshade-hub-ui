@@ -62,6 +62,15 @@ export function getHubBaseUrl(host?: string): string {
   return 'https://hub.sunshade.icu';
 }
 
+export function getAvatarStudioUrl(host?: string): string {
+  const configured = process.env.NEXT_PUBLIC_AVATAR_STUDIO_URL?.trim();
+  if (configured) {
+    return configured.replace(/\/$/, '');
+  }
+  const isStag = isStagingEnvironment(host);
+  return isStag ? 'https://avatar-stag.sunshade.icu' : 'https://avatar.sunshade.icu';
+}
+
 import {
   isTrustedRedirectHost,
   getValidatedRedirectUrl,

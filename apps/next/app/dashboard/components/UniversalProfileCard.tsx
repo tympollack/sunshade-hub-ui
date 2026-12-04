@@ -14,8 +14,8 @@ import {
   Sparkles,
 } from 'lucide-react';
 import { AvatarChip, AvatarLandscape, useUserAvatar } from '@digitalcanopy/ui';
+import { getAvatarStudioUrl } from '../../../lib/env';
 
-export const AVATAR_STUDIO_URL = 'https://avatar.sunshade.icu';
 const PROFILE_AVATAR_HOOK_OPTIONS = { revalidateOnFocus: true } as const;
 
 export interface HeaderAvatarButtonProps {
@@ -59,6 +59,7 @@ export interface UniversalProfileCardProps {
   citizenId: string;
   avatarUserId: string | null;
   displayName: string;
+  username?: string | null;
   email: string;
   initialLetter: string;
   citizenTier?: string | null;
@@ -82,6 +83,7 @@ export function UniversalProfileCard({
   citizenId,
   avatarUserId,
   displayName,
+  username,
   email,
   initialLetter,
   citizenTier,
@@ -102,6 +104,7 @@ export function UniversalProfileCard({
 }: UniversalProfileCardProps) {
   const { landscapeUrl } = useUserAvatar(avatarUserId, PROFILE_AVATAR_HOOK_OPTIONS);
   const hasLandscapeBackdrop = Boolean(landscapeUrl);
+  const avatarStudioUrl = getAvatarStudioUrl();
 
   return (
     <div
@@ -205,7 +208,7 @@ export function UniversalProfileCard({
 
             <div className="flex flex-wrap items-center justify-center sm:justify-end gap-2 self-center sm:self-auto">
               <a
-                href={AVATAR_STUDIO_URL}
+                href={avatarStudioUrl}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 shadow-sm transition-colors"
@@ -240,13 +243,24 @@ export function UniversalProfileCard({
             </div>
           </div>
 
-          <p
-            className={`text-sm font-medium ${
+          <div
+            className={`flex flex-wrap items-center justify-center md:justify-start gap-2 text-sm font-medium ${
               hasLandscapeBackdrop ? 'text-zinc-200 drop-shadow-xs' : 'text-zinc-500 dark:text-zinc-400'
             }`}
           >
-            {email}
-          </p>
+            <span>{email}</span>
+            {username && (
+              <span
+                className={`font-mono text-xs px-2 py-0.5 rounded-md border ${
+                  hasLandscapeBackdrop
+                    ? 'bg-orange-500/20 text-orange-200 border-orange-400/35 backdrop-blur-sm'
+                    : 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/20'
+                }`}
+              >
+                @{username}
+              </span>
+            )}
+          </div>
 
           <div className="flex flex-wrap items-center justify-center md:justify-start gap-3 pt-2 text-xs text-zinc-500 dark:text-zinc-400">
             <div

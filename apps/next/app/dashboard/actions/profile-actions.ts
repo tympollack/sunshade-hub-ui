@@ -2,8 +2,10 @@
 
 import { createSSRClient } from '../../../utils/supabase/server';
 import { revalidatePath } from 'next/cache';
+import { validateProfileUsername } from '../../../lib/username';
 
 export interface UpdateProfileParams {
+  username?: string | null;
   displayName?: string;
   walletAddress?: string;
   avatarUrl?: string | null;
@@ -18,6 +20,7 @@ export interface UpdateProfileResult {
   message?: string;
   error?: string;
   data?: {
+    username?: string | null;
     display_name?: string;
     wallet_address?: string | null;
     avatar_url?: string | null;
@@ -60,6 +63,26 @@ export async function updateCitizenProfile(params: UpdateProfileParams): Promise
     }
 
     const updates: Record<string, any> = {};
+
+    if (params.username !== undefined) {
+      if (params.username === null || params.username.trim() === '') {
+        if (params.publicProfileEnabled === true) {
+          return {
+            success: false,
+            error: 'Choose a username (3–32 lowercase letters, numbers, or underscores) before enabling your public profile.',
+          };
+        }
+        if (params.username === null) {
+          updates.username = null;
+        }
+      } else {
+        const validation = validateProfileUsername(params.username);
+        if (!validation.valid) {
+          return { success: false, error: validation.error };
+        }
+        updates.username = validation.normalized;
+      }
+    }
 
     if (params.displayName !== undefined && params.displayName !== '') {
       const trimmed = params.displayName.trim();
@@ -140,8 +163,30 @@ export async function updateCitizenProfile(params: UpdateProfileParams): Promise
         .eq('id', user.id);
 
       if (updateError) {
+        const errorText = `${updateError.message || ''} ${updateError.details || ''} ${updateError.hint || ''}`.toLowerCase();
         if (updateError.code === '23505') {
+          if (errorText.includes('username')) {
+            return { success: false, error: 'That username is already taken. Please choose another one.' };
+          }
+          if (errorText.includes('wallet')) {
+            return { success: false, error: 'This wallet address is already linked to another citizen account.' };
+          }
+          if (updates.username !== undefined && updates.wallet_address === undefined) {
+            return { success: false, error: 'That username is already taken. Please choose another one.' };
+          }
           return { success: false, error: 'This wallet address is already linked to another citizen account.' };
+        }
+        if (updateError.code === '23514' || errorText.includes('chk_profiles_public_username_required')) {
+          return {
+            success: false,
+            error: 'A username is required before enabling your public profile. Set a username and try again.',
+          };
+        }
+        if (errorText.includes('chk_profiles_username_format')) {
+          return {
+            success: false,
+            error: 'Username must be 3–32 characters using only lowercase letters, numbers, and underscores.',
+          };
         }
         return { success: false, error: updateError.message || 'Failed to update profile.' };
       }
@@ -153,6 +198,7 @@ export async function updateCitizenProfile(params: UpdateProfileParams): Promise
       success: true,
       message: 'Profile updated successfully.',
       data: {
+        username: updates.username,
         display_name: updates.display_name,
         wallet_address: updates.wallet_address,
         avatar_url: params.avatarUrl,
