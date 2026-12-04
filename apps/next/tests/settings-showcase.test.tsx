@@ -141,4 +141,55 @@ describe('SettingsView Public Showcase username handling', () => {
     });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
   });
+
+  it('clears a saved username when showcase is off by sending username: null', async () => {
+    mockUpdateCitizenProfile.mockResolvedValueOnce({
+      success: true,
+      data: {
+        username: null,
+        public_profile_enabled: false,
+      },
+    });
+    const onProfileUpdate = vi.fn();
+
+    render(
+      <SettingsView
+        session={{ user: { email: 'neocow@gmail.com' } }}
+        profile={{
+          ...legacyProfileWithoutUsername,
+          username: 'alex_m',
+          public_profile_enabled: false,
+        }}
+        onProfileUpdate={onProfileUpdate}
+        onOpenSecurityDrawer={vi.fn()}
+        onOpenBroadcastDrawer={vi.fn()}
+      />
+    );
+
+    const usernameInput = screen.getByLabelText(/Public username/i);
+    expect(usernameInput).toHaveValue('alex_m');
+    fireEvent.change(usernameInput, { target: { value: '' } });
+
+    fireEvent.click(screen.getByRole('button', { name: /Save Public Showcase/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCitizenProfile).toHaveBeenCalledWith({
+        publicProfileEnabled: false,
+        username: null,
+        publicBio: '',
+        publicLinks: {},
+        featuredAchievementIds: [],
+      });
+    });
+
+    await waitFor(() => {
+      expect(usernameInput).toHaveValue('');
+    });
+    expect(onProfileUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        username: null,
+        public_profile_enabled: false,
+      })
+    );
+  });
 });

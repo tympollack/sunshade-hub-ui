@@ -38,6 +38,28 @@ function getSafeRedirectUrl(req: NextRequest, customRedirectUrl?: unknown): stri
   return `${baseUrl}/dashboard`;
 }
 
+async function upsertClaimProfile(
+  serviceClient: ReturnType<typeof createServiceClient>,
+  params: { userId: string; email: string; fullName: string; username: string }
+): Promise<{ status: number; error: string } | null> {
+  const displayName = params.fullName || params.username || params.email.split('@')[0];
+  const { error } = await serviceClient.from('profiles').upsert({
+    id: params.userId,
+    email: params.email,
+    display_name: displayName,
+    ...(params.username ? { username: params.username } : {}),
+    status: 'active',
+    updated_at: new Date().toISOString(),
+  });
+
+  if (!error) return null;
+
+  if (error.code === '23505' && params.username) {
+    return { status: 409, error: 'That username is already taken. Please choose another one.' };
+  }
+  return { status: 400, error: error.message || 'Failed to save citizen profile.' };
+}
+
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
@@ -98,7 +120,25 @@ export async function POST(req: NextRequest) {
     }
 
     // 4. Provision or update user in Supabase Auth & public.profiles table
-    let authUserId = claimData.user_id;
+    let authUserId = claimData.user_id as string | undefined;
+    let profileSaved = false;
+
+    if (username) {
+      let conflictQuery = serviceClient
+        .from('profiles')
+        .select('id')
+        .ilike('username', username);
+      if (authUserId) {
+        conflictQuery = conflictQuery.neq('id', authUserId);
+      }
+      const { data: conflictingProfile } = await conflictQuery.maybeSingle();
+      if (conflictingProfile?.id) {
+        return NextResponse.json(
+          { error: 'That username is already taken. Please choose another one.' },
+          { status: 409 }
+        );
+      }
+    }
 
     if (password) {
       if (password.length < 8) {
@@ -139,6 +179,24 @@ export async function POST(req: NextRequest) {
       }
 
       if (existingAuthUser && authUserId) {
+        // Reserve/validate the profile handle BEFORE mutating existing Auth credentials.
+        const { data: priorProfile } = await serviceClient
+          .from('profiles')
+          .select('display_name, username, status')
+          .eq('id', authUserId)
+          .maybeSingle();
+
+        const upsertFailure = await upsertClaimProfile(serviceClient, {
+          userId: authUserId,
+          email: targetEmail,
+          fullName,
+          username,
+        });
+        if (upsertFailure) {
+          return NextResponse.json({ error: upsertFailure.error }, { status: upsertFailure.status });
+        }
+        profileSaved = true;
+
         const { error: updateAuthErr } = await serviceClient.auth.admin.updateUserById(authUserId, {
           password,
           email_confirm: true,
@@ -153,6 +211,16 @@ export async function POST(req: NextRequest) {
           },
         });
         if (updateAuthErr) {
+          if (priorProfile) {
+            await serviceClient
+              .from('profiles')
+              .update({
+                display_name: priorProfile.display_name,
+                username: priorProfile.username,
+                status: priorProfile.status,
+              })
+              .eq('id', authUserId);
+          }
           console.error('[claim-code] Failed to update Auth user password:', updateAuthErr);
           return NextResponse.json(
             { error: `Failed to update password: ${updateAuthErr.message}` },
@@ -175,17 +243,28 @@ export async function POST(req: NextRequest) {
         });
 
         if (createAuthErr || !newAuthData.user) {
-          // If user already exists in auth.users, fetch by email from database and update password
+          // If user already exists in auth.users, fetch by email from database and reserve profile before password update
           if (createAuthErr?.message?.toLowerCase().includes('already') || (createAuthErr as any)?.status === 422) {
             const { data: profileRow } = await serviceClient
               .from('profiles')
-              .select('id')
+              .select('id, display_name, username, status')
               .eq('email', targetEmail)
               .maybeSingle();
 
             if (profileRow?.id) {
               authUserId = profileRow.id;
-              const { error: fallbackUpdateErr } = await serviceClient.auth.admin.updateUserById(authUserId, {
+              const upsertFailure = await upsertClaimProfile(serviceClient, {
+                userId: profileRow.id,
+                email: targetEmail,
+                fullName,
+                username,
+              });
+              if (upsertFailure) {
+                return NextResponse.json({ error: upsertFailure.error }, { status: upsertFailure.status });
+              }
+              profileSaved = true;
+
+              const { error: fallbackUpdateErr } = await serviceClient.auth.admin.updateUserById(profileRow.id, {
                 password,
                 email_confirm: true,
                 app_metadata: {
@@ -194,6 +273,14 @@ export async function POST(req: NextRequest) {
                 },
               });
               if (fallbackUpdateErr) {
+                await serviceClient
+                  .from('profiles')
+                  .update({
+                    display_name: profileRow.display_name,
+                    username: profileRow.username,
+                    status: profileRow.status,
+                  })
+                  .eq('id', profileRow.id);
                 return NextResponse.json(
                   { error: `Account setup failed: ${fallbackUpdateErr.message}` },
                   { status: 400 }
@@ -213,32 +300,31 @@ export async function POST(req: NextRequest) {
           }
         } else {
           authUserId = newAuthData.user.id;
+          const upsertFailure = await upsertClaimProfile(serviceClient, {
+            userId: newAuthData.user.id,
+            email: targetEmail,
+            fullName,
+            username,
+          });
+          if (upsertFailure) {
+            await serviceClient.auth.admin.deleteUser(newAuthData.user.id);
+            return NextResponse.json({ error: upsertFailure.error }, { status: upsertFailure.status });
+          }
+          profileSaved = true;
         }
       }
     }
 
-    // Upsert profile in public.profiles table
-    if (authUserId) {
-      const displayName = fullName || username || targetEmail.split('@')[0];
-      const { error: profileUpsertError } = await serviceClient.from('profiles').upsert({
-        id: authUserId,
+    // Upsert profile in public.profiles table when password update/create was skipped
+    if (authUserId && !profileSaved) {
+      const upsertFailure = await upsertClaimProfile(serviceClient, {
+        userId: authUserId,
         email: targetEmail,
-        display_name: displayName,
-        ...(username ? { username } : {}),
-        status: 'active',
-        updated_at: new Date().toISOString(),
+        fullName,
+        username,
       });
-      if (profileUpsertError) {
-        if (profileUpsertError.code === '23505' && username) {
-          return NextResponse.json(
-            { error: 'That username is already taken. Please choose another one.' },
-            { status: 409 }
-          );
-        }
-        return NextResponse.json(
-          { error: profileUpsertError.message || 'Failed to save citizen profile.' },
-          { status: 400 }
-        );
+      if (upsertFailure) {
+        return NextResponse.json({ error: upsertFailure.error }, { status: upsertFailure.status });
       }
     }
 

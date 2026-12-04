@@ -203,12 +203,18 @@ export function SettingsView({
         .slice(0, 4)
     );
 
-    const shouldUpdateUsername = Boolean(normalizedUsername && normalizedUsername !== activeUsername);
+    const shouldSetUsername = Boolean(normalizedUsername && normalizedUsername !== activeUsername);
+    const shouldClearUsername = Boolean(!nextEnabled && activeUsername && !normalizedUsername);
+    const usernamePayload = shouldSetUsername
+      ? { username: normalizedUsername }
+      : shouldClearUsername
+        ? { username: null }
+        : {};
 
     try {
       const res = await updateCitizenProfile({
         publicProfileEnabled: nextEnabled,
-        ...(shouldUpdateUsername ? { username: normalizedUsername } : {}),
+        ...usernamePayload,
         publicBio,
         publicLinks,
         featuredAchievementIds,
@@ -218,14 +224,19 @@ export function SettingsView({
         throw new Error(res.error || 'Failed to update public showcase settings.');
       }
 
-      const persistedUsername = res.data?.username ?? (shouldUpdateUsername ? normalizedUsername : activeUsername);
-      if (persistedUsername) {
-        setSavedUsername(persistedUsername);
-        setUsernameInput(persistedUsername);
-      }
+      const hasReturnedUsername = Boolean(res.data && 'username' in res.data && res.data.username !== undefined);
+      const nextUsername = hasReturnedUsername
+        ? (res.data!.username ?? null)
+        : shouldSetUsername
+          ? normalizedUsername
+          : shouldClearUsername
+            ? null
+            : (activeUsername || null);
+      setSavedUsername(nextUsername || '');
+      setUsernameInput(nextUsername || '');
       setPublicProfileEnabled(nextEnabled);
       onProfileUpdate?.({
-        ...(persistedUsername ? { username: persistedUsername } : {}),
+        ...(shouldSetUsername || shouldClearUsername || hasReturnedUsername ? { username: nextUsername } : {}),
         public_profile_enabled: nextEnabled,
         public_bio: publicBio.trim() || null,
         public_links: publicLinks,
