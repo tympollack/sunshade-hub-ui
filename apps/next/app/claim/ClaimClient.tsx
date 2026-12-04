@@ -363,10 +363,15 @@ export default function ClaimClient() {
                 <input
                   type="text"
                   value={username}
-                  onChange={(e) => setUsername(e.target.value)}
+                  onChange={(e) => setUsername(e.target.value.toLowerCase().replace(/\s+/g, ''))}
                   placeholder="e.g. alex_m"
+                  maxLength={32}
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   className="w-full h-11 bg-zinc-950 border border-zinc-800 rounded-xl px-3.5 text-xs text-zinc-100 placeholder:text-zinc-600 focus:outline-none focus:border-orange-500"
                 />
+                <p className="text-[10px] text-zinc-500">3–32 lowercase letters, numbers, or underscores.</p>
               </div>
             </div>
 

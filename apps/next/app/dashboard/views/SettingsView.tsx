@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useTheme } from 'next-themes';
 import { supabase } from '@digitalcanopy/supabase';
 import { updateCitizenProfile } from '../actions/profile-actions';
+import { normalizeProfileUsername, validateProfileUsername } from '../../../lib/username';
 import type { AchievementBadge, DashboardProfile } from '../types';
 import {
   Sun,
@@ -55,6 +56,8 @@ export function SettingsView({
   const [isGeneratingUserCode, setIsGeneratingUserCode] = useState(false);
 
   // Public Showcase State
+  const [usernameInput, setUsernameInput] = useState(profile?.username || '');
+  const [savedUsername, setSavedUsername] = useState(profile?.username || '');
   const [publicProfileEnabled, setPublicProfileEnabled] = useState(Boolean(profile?.public_profile_enabled));
   const [publicBio, setPublicBio] = useState(profile?.public_bio || '');
   const [publicLinkRows, setPublicLinkRows] = useState<Array<{ label: string; url: string }>>(() =>
@@ -64,17 +67,20 @@ export function SettingsView({
   const [showcaseStatus, setShowcaseStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [savingShowcase, setSavingShowcase] = useState(false);
   const [copyStatus, setCopyStatus] = useState<string | null>(null);
+  const usernameInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
   useEffect(() => {
+    setUsernameInput(profile?.username || '');
+    setSavedUsername(profile?.username || '');
     setPublicProfileEnabled(Boolean(profile?.public_profile_enabled));
     setPublicBio(profile?.public_bio || '');
     setPublicLinkRows(Object.entries(profile?.public_links || {}).map(([label, url]) => ({ label, url: String(url) })).slice(0, 4));
     setFeaturedAchievementIds(profile?.featured_achievement_ids || []);
-  }, [profile?.public_profile_enabled, profile?.public_bio, profile?.public_links, profile?.featured_achievement_ids]);
+  }, [profile?.username, profile?.public_profile_enabled, profile?.public_bio, profile?.public_links, profile?.featured_achievement_ids]);
 
   const handleUpdatePassword = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -134,7 +140,10 @@ export function SettingsView({
     .filter((badge, index, all) => all.findIndex((candidate) => candidate.id === badge.id) === index)
     .filter((badge) => badge.unlocked || userHubUnlocks[badge.id] || userChessUnlocks[badge.id]);
 
-  const publicProfileUrl = profile?.username ? `https://www.sunshade.icu/u/${encodeURIComponent(profile.username)}` : null;
+  const normalizedUsername = normalizeProfileUsername(usernameInput);
+  const activeUsername = savedUsername || profile?.username || '';
+  const usernameValidation = normalizedUsername ? validateProfileUsername(normalizedUsername) : null;
+  const publicProfileUrl = activeUsername ? `https://www.sunshade.icu/u/${encodeURIComponent(activeUsername)}` : null;
 
   const handleToggleFeaturedAchievement = (id: string) => {
     setFeaturedAchievementIds((current) => {
@@ -145,9 +154,47 @@ export function SettingsView({
   };
 
   const handleSavePublicShowcase = async (enabledOverride?: boolean) => {
+    const previousEnabled = publicProfileEnabled;
     const nextEnabled = enabledOverride ?? publicProfileEnabled;
-    setSavingShowcase(true);
     setShowcaseStatus(null);
+
+    if (enabledOverride === false) {
+      setSavingShowcase(true);
+      try {
+        const res = await updateCitizenProfile({ publicProfileEnabled: false });
+        if (!res.success) {
+          throw new Error(res.error || 'Failed to update public showcase settings.');
+        }
+        setPublicProfileEnabled(false);
+        onProfileUpdate?.({ public_profile_enabled: false });
+        setShowcaseStatus({ type: 'success', text: 'Public showcase disabled.' });
+        setTimeout(() => setShowcaseStatus(null), 4000);
+      } catch (err: any) {
+        setPublicProfileEnabled(previousEnabled);
+        setShowcaseStatus({ type: 'error', text: err.message || 'Failed to update public showcase settings.' });
+      } finally {
+        setSavingShowcase(false);
+      }
+      return;
+    }
+
+    if (normalizedUsername) {
+      const validation = validateProfileUsername(normalizedUsername);
+      if (!validation.valid) {
+        setShowcaseStatus({ type: 'error', text: validation.error || 'Invalid username.' });
+        usernameInputRef.current?.focus();
+        return;
+      }
+    } else if (nextEnabled) {
+      setShowcaseStatus({
+        type: 'error',
+        text: 'Choose a public username below (3–32 lowercase letters, numbers, or underscores) before enabling your public profile.',
+      });
+      usernameInputRef.current?.focus();
+      return;
+    }
+
+    setSavingShowcase(true);
 
     const publicLinks = Object.fromEntries(
       publicLinkRows
@@ -156,24 +203,40 @@ export function SettingsView({
         .slice(0, 4)
     );
 
+    const shouldSetUsername = Boolean(normalizedUsername && normalizedUsername !== activeUsername);
+    const shouldClearUsername = Boolean(!nextEnabled && activeUsername && !normalizedUsername);
+    const usernamePayload = shouldSetUsername
+      ? { username: normalizedUsername }
+      : shouldClearUsername
+        ? { username: null }
+        : {};
+
     try {
-      const res = await updateCitizenProfile(
-        nextEnabled
-          ? {
-              publicProfileEnabled: nextEnabled,
-              publicBio,
-              publicLinks,
-              featuredAchievementIds,
-            }
-          : { publicProfileEnabled: false }
-      );
+      const res = await updateCitizenProfile({
+        publicProfileEnabled: nextEnabled,
+        ...usernamePayload,
+        publicBio,
+        publicLinks,
+        featuredAchievementIds,
+      });
 
       if (!res.success) {
         throw new Error(res.error || 'Failed to update public showcase settings.');
       }
 
+      const hasReturnedUsername = Boolean(res.data && 'username' in res.data && res.data.username !== undefined);
+      const nextUsername = hasReturnedUsername
+        ? (res.data!.username ?? null)
+        : shouldSetUsername
+          ? normalizedUsername
+          : shouldClearUsername
+            ? null
+            : (activeUsername || null);
+      setSavedUsername(nextUsername || '');
+      setUsernameInput(nextUsername || '');
       setPublicProfileEnabled(nextEnabled);
       onProfileUpdate?.({
+        ...(shouldSetUsername || shouldClearUsername || hasReturnedUsername ? { username: nextUsername } : {}),
         public_profile_enabled: nextEnabled,
         public_bio: publicBio.trim() || null,
         public_links: publicLinks,
@@ -182,6 +245,7 @@ export function SettingsView({
       setShowcaseStatus({ type: 'success', text: 'Public showcase settings saved.' });
       setTimeout(() => setShowcaseStatus(null), 4000);
     } catch (err: any) {
+      setPublicProfileEnabled(previousEnabled);
       setShowcaseStatus({ type: 'error', text: err.message || 'Failed to update public showcase settings.' });
     } finally {
       setSavingShowcase(false);
@@ -190,7 +254,6 @@ export function SettingsView({
 
   const handleTogglePublicProfile = async () => {
     const nextEnabled = !publicProfileEnabled;
-    setPublicProfileEnabled(nextEnabled);
     await handleSavePublicShowcase(nextEnabled);
   };
 
@@ -244,7 +307,7 @@ export function SettingsView({
               aria-checked={publicProfileEnabled}
               onClick={handleTogglePublicProfile}
               disabled={savingShowcase}
-              className={`min-h-[36px] min-w-[64px] rounded-full border px-1 transition-colors disabled:opacity-50 ${
+              className={`flex items-center min-h-[36px] min-w-[64px] rounded-full border px-1 transition-colors disabled:opacity-50 ${
                 publicProfileEnabled
                   ? 'bg-orange-600 border-orange-500 justify-end'
                   : 'bg-zinc-200 dark:bg-zinc-800 border-zinc-300 dark:border-zinc-700 justify-start'
@@ -266,6 +329,44 @@ export function SettingsView({
               {showcaseStatus.text}
             </div>
           )}
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="public-username" className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
+                Public username
+              </label>
+              {!activeUsername && (
+                <span className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                  Required to enable showcase
+                </span>
+              )}
+            </div>
+            <div className="flex items-center rounded-lg border border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-900 focus-within:border-orange-500 transition-colors overflow-hidden">
+              <span className="px-3 py-2 text-xs font-mono text-zinc-500 dark:text-zinc-400 border-r border-zinc-200 dark:border-zinc-800 select-none shrink-0">
+                www.sunshade.icu/u/
+              </span>
+              <input
+                ref={usernameInputRef}
+                id="public-username"
+                type="text"
+                value={usernameInput}
+                onChange={(event) => setUsernameInput(event.target.value.toLowerCase().replace(/\s+/g, ''))}
+                maxLength={32}
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                placeholder="your_handle"
+                className="w-full px-3 py-2 text-sm font-mono bg-transparent outline-none text-zinc-900 dark:text-zinc-100"
+              />
+            </div>
+            {usernameInput && usernameValidation && !usernameValidation.valid ? (
+              <p className="text-xs text-rose-500">{usernameValidation.error}</p>
+            ) : (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                3–32 lowercase letters, numbers, or underscores.
+              </p>
+            )}
+          </div>
 
           <div className="space-y-2">
             <label htmlFor="public-bio" className="text-sm font-medium text-zinc-800 dark:text-zinc-200">
@@ -383,9 +484,9 @@ export function SettingsView({
             </div>
           )}
 
-          {publicProfileEnabled && !publicProfileUrl && (
+          {!activeUsername && !normalizedUsername && (
             <p className="text-sm text-amber-600 dark:text-amber-400">
-              A username is required before your public profile URL can be created.
+              Choose a public username above before enabling your public profile URL.
             </p>
           )}
 

@@ -95,4 +95,63 @@ describe('updateCitizenProfile Server Action', () => {
       data: { avatar_url: null },
     });
   });
+
+  it('normalizes and saves valid public username', async () => {
+    const res = await updateCitizenProfile({
+      username: ' Neo_Cow1 ',
+      publicProfileEnabled: true,
+    });
+    expect(res.success).toBe(true);
+    expect(mockProfilesUpdate).toHaveBeenCalledWith({
+      username: 'neo_cow1',
+      public_profile_enabled: true,
+    });
+    expect(res.data?.username).toBe('neo_cow1');
+    expect(res.data?.public_profile_enabled).toBe(true);
+  });
+
+  it('rejects invalid username format before hitting database', async () => {
+    const shortRes = await updateCitizenProfile({ username: 'ab' });
+    expect(shortRes.success).toBe(false);
+    expect(shortRes.error).toMatch(/between 3 and 32 characters/i);
+
+    const charRes = await updateCitizenProfile({ username: 'bad-handle!' });
+    expect(charRes.success).toBe(false);
+    expect(charRes.error).toMatch(/lowercase letters, numbers, and underscores/i);
+    expect(mockProfilesUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects enabling public profile with empty username', async () => {
+    const res = await updateCitizenProfile({
+      username: '',
+      publicProfileEnabled: true,
+    });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/choose a username/i);
+    expect(mockProfilesUpdate).not.toHaveBeenCalled();
+  });
+
+  it('maps username uniqueness violation (23505) to a username-specific message', async () => {
+    mockProfilesEq.mockResolvedValueOnce({
+      error: {
+        code: '23505',
+        message: 'duplicate key value violates unique constraint "idx_profiles_username_unique"',
+      },
+    });
+    const res = await updateCitizenProfile({ username: 'taken_user' });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/username is already taken/i);
+  });
+
+  it('maps chk_profiles_public_username_required (23514) to a clear message', async () => {
+    mockProfilesEq.mockResolvedValueOnce({
+      error: {
+        code: '23514',
+        message: 'new row for relation "profiles" violates check constraint "chk_profiles_public_username_required"',
+      },
+    });
+    const res = await updateCitizenProfile({ publicProfileEnabled: true });
+    expect(res.success).toBe(false);
+    expect(res.error).toMatch(/username is required before enabling your public profile/i);
+  });
 });
