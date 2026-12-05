@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { invalidateUserAvatarCache, primeUserAvatarCache } from '@digitalcanopy/ui';
 import { ProfileView } from '../app/dashboard/views/ProfileView';
+import { HeaderAvatarButton } from '../app/dashboard/components/UniversalProfileCard';
 import { getAvatarStudioUrl } from '../lib/env';
 import type { DashboardProfile } from '../app/dashboard/types';
 
@@ -68,5 +69,71 @@ describe('SunShade Hub ProfileView Avatar Integration (TASK-AVATAR-COZY-HUB-WIRE
     expect(editLink.getAttribute('href')).toBe(getAvatarStudioUrl());
     expect(getAvatarStudioUrl('hub-stag.sunshade.icu')).toBe('https://avatar-stag.sunshade.icu');
     expect(getAvatarStudioUrl('hub.sunshade.icu')).toBe('https://avatar.sunshade.icu');
+  });
+
+  for (const format of ['jpeg', 'gif', 'avif'] as const) {
+    it(`renders inline ${format} legacy fallback in the profile when no Studio render exists`, () => {
+      const dataUrl = `data:image/${format};base64,AAAA`;
+      primeUserAvatarCache('citizen-uuid-001', {
+        chip: null,
+        profile: null,
+        landscape: null,
+      });
+
+      render(
+        <ProfileView
+          profile={{ ...sampleProfile, avatar_url: dataUrl }}
+          session={{ user: { id: 'citizen-uuid-001', email: 'citizen@sunshade.icu' } }}
+          hubTokens={2500}
+        />
+      );
+
+      const legacyImg = screen.getByTestId('hub-profile-avatar-legacy-img') as HTMLImageElement;
+      expect(legacyImg.src).toBe(dataUrl);
+    });
+
+    it(`renders inline ${format} legacy fallback in the dashboard header when no Studio render exists`, () => {
+      const dataUrl = `data:image/${format};base64,AAAA`;
+      primeUserAvatarCache('citizen-uuid-001', {
+        chip: null,
+        profile: null,
+        landscape: null,
+      });
+
+      render(
+        <HeaderAvatarButton
+          userId="citizen-uuid-001"
+          fallbackUrl={dataUrl}
+          displayName="Tymz"
+          onClick={() => {}}
+        />
+      );
+
+      const legacyImg = screen.getByTestId('hub-header-avatar-legacy-img') as HTMLImageElement;
+      expect(legacyImg.src).toBe(dataUrl);
+    });
+  }
+
+  it('uses the inline legacy fallback when a Studio render fails to load', () => {
+    const dataUrl = 'data:image/jpeg;base64,AAAA';
+    primeUserAvatarCache('citizen-uuid-001', {
+      chip: 'https://assets.sunshade.icu/renders/citizen-uuid-001/broken/chip.webp',
+      profile: null,
+      landscape: null,
+    });
+
+    render(
+      <HeaderAvatarButton
+        userId="citizen-uuid-001"
+        fallbackUrl={dataUrl}
+        displayName="Tymz"
+        onClick={() => {}}
+      />
+    );
+
+    fireEvent.error(screen.getByTestId('hub-header-avatar-img'));
+
+    const legacyImg = screen.getByTestId('hub-header-avatar-legacy-img') as HTMLImageElement;
+    expect(legacyImg.src).toBe(dataUrl);
   });
 });

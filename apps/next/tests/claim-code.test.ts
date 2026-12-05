@@ -9,6 +9,7 @@ const mockDeleteUser = vi.fn();
 const mockGenerateLink = vi.fn();
 
 const mockConflictMaybeSingle = vi.fn();
+const mockConflictIlike = vi.fn();
 const mockExistingProfileMaybeSingle = vi.fn();
 const mockUpsert = vi.fn();
 const mockAuthCodeUpdateEq = vi.fn();
@@ -31,10 +32,13 @@ vi.mock('../lib/supabase-server', () => ({
           select: vi.fn((cols: string) => {
             if (cols === 'id') {
               return {
-                ilike: vi.fn(() => ({
-                  neq: vi.fn(() => ({ maybeSingle: mockConflictMaybeSingle })),
-                  maybeSingle: mockConflictMaybeSingle,
-                })),
+                ilike: vi.fn((column: string, pattern: string) => {
+                  mockConflictIlike(column, pattern);
+                  return {
+                    neq: vi.fn(() => ({ maybeSingle: mockConflictMaybeSingle })),
+                    maybeSingle: mockConflictMaybeSingle,
+                  };
+                }),
                 eq: vi.fn(() => ({ maybeSingle: mockExistingProfileMaybeSingle })),
               };
             }
@@ -95,6 +99,23 @@ describe('POST /api/auth/claim-code username safety', () => {
     expect(res.status).toBe(409);
     expect(mockUpdateUserById).not.toHaveBeenCalled();
     expect(mockCreateUser).not.toHaveBeenCalled();
+  });
+
+  it('escapes underscores when checking username conflicts so they are not ILIKE wildcards', async () => {
+    const req = new Request('http://localhost:3000/api/auth/claim-code', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        code: 'ABCD1234',
+        email: 'citizen@sunshade.icu',
+        username: 'alex_m',
+        password: 'NewPassword123!',
+      }),
+    }) as any;
+    req.nextUrl = new URL('http://localhost:3000/api/auth/claim-code');
+
+    await POST(req);
+    expect(mockConflictIlike).toHaveBeenCalledWith('username', 'alex\\_m');
   });
 
   it('rolls back newly created Auth user if a 23505 username race occurs during upsert', async () => {

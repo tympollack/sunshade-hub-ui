@@ -127,7 +127,7 @@ export async function POST(req: NextRequest) {
       let conflictQuery = serviceClient
         .from('profiles')
         .select('id')
-        .ilike('username', username);
+        .ilike('username', username.replace(/_/g, '\\_'));
       if (authUserId) {
         conflictQuery = conflictQuery.neq('id', authUserId);
       }
