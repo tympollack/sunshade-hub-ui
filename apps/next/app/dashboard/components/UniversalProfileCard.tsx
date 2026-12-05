@@ -13,8 +13,9 @@ import {
   Loader2,
   Sparkles,
 } from 'lucide-react';
-import { AvatarChip, AvatarLandscape, useUserAvatar } from '@digitalcanopy/ui';
+import { AvatarLandscape, useUserAvatar } from '@digitalcanopy/ui';
 import { getAvatarStudioUrl } from '../../../lib/env';
+import { AvatarChipWithLegacyFallback } from './AvatarChipWithLegacyFallback';
 
 const PROFILE_AVATAR_HOOK_OPTIONS = { revalidateOnFocus: true } as const;
 
@@ -40,7 +41,7 @@ export function HeaderAvatarButton({
       title="View Profile"
       aria-label="View Profile"
     >
-      <AvatarChip
+      <AvatarChipWithLegacyFallback
         userId={userId ?? null}
         fallbackUrl={fallbackUrl ?? null}
         displayName={displayName ?? 'Citizen'}
@@ -138,7 +139,7 @@ export function UniversalProfileCard({
           />
 
           <div className="w-24 h-24 sm:w-28 sm:h-28 rounded-2xl overflow-hidden bg-gradient-to-br from-orange-500 via-orange-600 to-amber-700 dark:from-orange-600 dark:to-orange-800 flex items-center justify-center shadow-xl shadow-orange-500/25 border-2 border-orange-400/40 relative">
-            <AvatarChip
+            <AvatarChipWithLegacyFallback
               userId={avatarUserId}
               fallbackUrl={avatarUrl}
               displayName={displayName || email}
