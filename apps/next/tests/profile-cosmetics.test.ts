@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { NextRequest } from 'next/server';
-import { GET, POST } from '../app/api/profile/cosmetics/route';
+import { GET, OPTIONS, POST } from '../app/api/profile/cosmetics/route';
 
 const { mockGetUserFromToken, mockServiceClient } = vi.hoisted(() => ({
   mockGetUserFromToken: vi.fn(),
@@ -61,14 +61,14 @@ function makeService({
   titles = [] as any[],
   equipError = null as null | { message: string },
 } = {}) {
-  const rpc = vi.fn((name: string) => {
+  const rpc = vi.fn((name: string, _args?: unknown) => {
     if (name === 'sync_cabinet_rewards') {
       return Promise.resolve({
         data: { success: true, cosmetics_inserted: 0, titles_inserted: 0 },
         error: null,
       });
     }
-    if (name === 'equip_cosmetic') {
+    if (name === 'equip_cosmetics') {
       return Promise.resolve(
         equipError
           ? { data: null, error: equipError }
@@ -275,10 +275,10 @@ describe('/api/profile/cosmetics', () => {
       })
     );
     expect(res.status).toBe(400);
-    expect(rpc).not.toHaveBeenCalledWith('equip_cosmetic', expect.anything());
+    expect(rpc).not.toHaveBeenCalledWith('equip_cosmetics', expect.anything());
   });
 
-  it('equips cosmetics through the ownership-validated RPC', async () => {
+  it('equips cosmetics through one atomic ownership-validated RPC call', async () => {
     mockGetUserFromToken.mockResolvedValue({ id: 'user-1' });
     const { service, rpc } = makeService({
       pilot: {
@@ -300,14 +300,30 @@ describe('/api/profile/cosmetics', () => {
 
     expect(res.status).toBe(200);
     expect(json.success).toBe(true);
-    expect(rpc).toHaveBeenCalledWith('equip_cosmetic', {
-      p_cosmetic_kind: 'hull',
-      p_asset_id: 'smuggler_hull_mk1',
+    const equipCalls = rpc.mock.calls.filter(([name]) => name === 'equip_cosmetics');
+    expect(equipCalls).toHaveLength(1);
+    expect(equipCalls[0][1]).toEqual({
+      p_hull_asset_id: 'smuggler_hull_mk1',
+      p_trail_asset_id: 'ion_cyan_trail',
       p_user_id: 'user-1',
     });
-    expect(rpc).toHaveBeenCalledWith('equip_cosmetic', {
-      p_cosmetic_kind: 'trail',
-      p_asset_id: 'ion_cyan_trail',
+  });
+
+  it('passes null for unrequested slots so the database validates atomically', async () => {
+    mockGetUserFromToken.mockResolvedValue({ id: 'user-1' });
+    const { service, rpc } = makeService();
+    mockServiceClient.mockReturnValue(service);
+
+    await POST(
+      authedRequest('http://localhost/api/profile/cosmetics', {
+        method: 'POST',
+        body: JSON.stringify({ swarm_trail_id: 'ion_cyan_trail' }),
+      })
+    );
+
+    expect(rpc).toHaveBeenCalledWith('equip_cosmetics', {
+      p_hull_asset_id: null,
+      p_trail_asset_id: 'ion_cyan_trail',
       p_user_id: 'user-1',
     });
   });
@@ -346,5 +362,64 @@ describe('/api/profile/cosmetics', () => {
     );
 
     expect(res.status).toBe(409);
+  });
+
+  describe('CORS handling for the cross-origin Dart Up PWA', () => {
+    const dartUpOrigin = 'https://dartup.sunshade.icu';
+
+    function preflight(origin: string | null) {
+      return new NextRequest('http://localhost/api/profile/cosmetics', {
+        method: 'OPTIONS',
+        headers: origin ? { Origin: origin } : {},
+      });
+    }
+
+    it('answers preflight without requiring authentication', async () => {
+      mockGetUserFromToken.mockResolvedValue(null);
+      const res = await OPTIONS(preflight(dartUpOrigin));
+
+      expect(res.status).toBe(204);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(dartUpOrigin);
+      expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Authorization');
+      expect(res.headers.get('Access-Control-Allow-Headers')).toContain('Content-Type');
+      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('GET');
+      expect(res.headers.get('Access-Control-Allow-Methods')).toContain('POST');
+      expect(res.headers.get('Vary')).toBe('Origin');
+    });
+
+    it('does not grant access to unlisted origins', async () => {
+      const res = await OPTIONS(preflight('https://evil.example.com'));
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
+    });
+
+    it('allows localhost development origins on any port', async () => {
+      const res = await OPTIONS(preflight('http://localhost:54777'));
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe('http://localhost:54777');
+    });
+
+    it('returns CORS headers on authenticated GET responses', async () => {
+      mockGetUserFromToken.mockResolvedValue({ id: 'user-1' });
+      const { service } = makeService();
+      mockServiceClient.mockReturnValue(service);
+
+      const req = new NextRequest('http://localhost/api/profile/cosmetics', {
+        headers: { Authorization: 'Bearer test-token', Origin: dartUpOrigin },
+      });
+      const res = await GET(req);
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(dartUpOrigin);
+    });
+
+    it('returns CORS headers on error responses', async () => {
+      mockGetUserFromToken.mockResolvedValue(null);
+      const req = new NextRequest('http://localhost/api/profile/cosmetics', {
+        headers: { Origin: dartUpOrigin },
+      });
+      const res = await GET(req);
+
+      expect(res.status).toBe(401);
+      expect(res.headers.get('Access-Control-Allow-Origin')).toBe(dartUpOrigin);
+    });
   });
 });

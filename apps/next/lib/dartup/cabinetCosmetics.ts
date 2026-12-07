@@ -193,24 +193,25 @@ export type EquipCosmeticErrorCode =
 export function classifyEquipError(message: string): EquipCosmeticErrorCode {
   if (message.startsWith('PILOT_PROFILE_REQUIRED')) return 'PILOT_PROFILE_REQUIRED';
   if (message.startsWith('COSMETIC_NOT_OWNED')) return 'COSMETIC_NOT_OWNED';
-  if (message.startsWith('Invalid cosmetic')) return 'INVALID_INPUT';
+  if (message.startsWith('Invalid cosmetic') || message.startsWith('At least one cosmetic')) return 'INVALID_INPUT';
   return 'UNKNOWN';
 }
 
 /**
- * Equips a hull or trail through the ownership-validated SQL RPC. Input
+ * Equips a hull and/or trail through the ownership-validated SQL RPC. Both
+ * selections validate and commit in a single database transaction, so a mixed
+ * owned/unowned request can never leave a partial loadout behind. Input
  * validation happens in Postgres as the final authority; the route performs
  * only enough pre-validation to keep obviously invalid input off the wire.
  */
-export async function equipCosmetic(
+export async function equipCosmetics(
   service: any,
   userId: string,
-  kind: 'hull' | 'trail',
-  assetId: string
+  selection: { hullAssetId?: string | null; trailAssetId?: string | null }
 ) {
-  const { data, error } = await service.schema('dart_up').rpc('equip_cosmetic', {
-    p_cosmetic_kind: kind,
-    p_asset_id: assetId,
+  const { data, error } = await service.schema('dart_up').rpc('equip_cosmetics', {
+    p_hull_asset_id: selection.hullAssetId ?? null,
+    p_trail_asset_id: selection.trailAssetId ?? null,
     p_user_id: userId,
   });
   if (error) {
