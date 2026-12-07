@@ -42,13 +42,56 @@ describe('Local Node Status & Network Mode Telemetry', () => {
       expect(json.status).toBe('degraded');
     });
 
-    it('returns offline status when node is unreachable or force offline is set', async () => {
+    it('returns unhealthy status when node is unreachable or force offline is set', async () => {
       const req = new NextRequest('http://localhost:3000/api/health?offline=true');
       const res = await healthRoute(req);
       const json = await res.json();
-      expect(json.status).toBe('offline');
+      expect(res.status).toBe(503);
+      expect(json.status).toBe('unhealthy');
       expect(json.latencyMs).toBe(0);
       expect(json.bandwidth).toBe('0 Mbps');
+    });
+
+    it('emits standardized build SHA and @digitalcanopy/* dependency telemetry', async () => {
+      const prevSha = process.env.VERCEL_GIT_COMMIT_SHA;
+      const prevRef = process.env.VERCEL_GIT_COMMIT_REF;
+      const prevEnv = process.env.VERCEL_ENV;
+      const prevSupa = process.env.SUPABASE_URL;
+      const prevPubSupa = process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+      process.env.VERCEL_GIT_COMMIT_SHA = 'deadbeefcafe0011';
+      process.env.VERCEL_GIT_COMMIT_REF = 'staging';
+      process.env.VERCEL_ENV = 'preview';
+      delete process.env.SUPABASE_URL;
+      delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+
+      try {
+        const req = new NextRequest('https://hub-stag.sunshade.icu/api/health', {
+          headers: { host: 'hub-stag.sunshade.icu' },
+        });
+        const res = await healthRoute(req);
+        const json = await res.json();
+
+        expect(res.status).toBe(200);
+        expect(json.appId).toBe('hub');
+        expect(json.displayName).toBe('SunShade Hub');
+        expect(json.build).toMatchObject({
+          commitSha: 'deadbeefcafe0011',
+          shortSha: 'deadbee',
+          branch: 'staging',
+          environment: 'staging',
+        });
+        expect(json.dependencies?.digitalCanopy?.['@digitalcanopy/health']).toBeDefined();
+      } finally {
+        if (prevSha === undefined) delete process.env.VERCEL_GIT_COMMIT_SHA;
+        else process.env.VERCEL_GIT_COMMIT_SHA = prevSha;
+        if (prevRef === undefined) delete process.env.VERCEL_GIT_COMMIT_REF;
+        else process.env.VERCEL_GIT_COMMIT_REF = prevRef;
+        if (prevEnv === undefined) delete process.env.VERCEL_ENV;
+        else process.env.VERCEL_ENV = prevEnv;
+        if (prevSupa !== undefined) process.env.SUPABASE_URL = prevSupa;
+        if (prevPubSupa !== undefined) process.env.NEXT_PUBLIC_SUPABASE_URL = prevPubSupa;
+      }
     });
   });
 
@@ -148,6 +191,44 @@ describe('Local Node Status & Network Mode Telemetry', () => {
       });
 
       expect(screen.getByTestId('telemetry-bandwidth').textContent).toContain('Air-Gapped');
+    });
+
+    it('preserves unreachable node telemetry when /api/health returns HTTP 503 with structured JSON', async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: 'unhealthy',
+            mode: 'wan-gateway',
+            nodeId: 'flypack-wan-09',
+            nodeIp: '10.240.0.1',
+            latencyMs: 0,
+            bandwidth: '0 Mbps (Unreachable Node)',
+            hubVersion: 'v2.4.1-mesh',
+            uptime: 120,
+            timestamp: new Date().toISOString(),
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      );
+
+      render(<NodeStatusPill />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Degraded \/ Air-Gapped/i)).toBeInTheDocument();
+      });
+
+      const pillBtn = screen.getByRole('button', { name: /Toggle Node Telemetry Popover/i });
+      await act(async () => {
+        fireEvent.click(pillBtn);
+      });
+
+      expect(screen.getByTestId('telemetry-node-ip').textContent).toBe('10.240.0.1');
+      expect(screen.getByTestId('telemetry-bandwidth').textContent).toBe(
+        '0 Mbps (Unreachable Node)'
+      );
     });
   });
 });
