@@ -45,6 +45,29 @@ export function useNodeHealth({
       const roundTrip = Math.round(endTime - startTime);
 
       if (!res.ok) {
+        if (res.status === 503) {
+          try {
+            const unhealthyBody = (await res.json()) as Partial<NodeHealthResponse> | null;
+            if (
+              unhealthyBody &&
+              typeof unhealthyBody === 'object' &&
+              unhealthyBody.status === 'unhealthy' &&
+              typeof unhealthyBody.mode === 'string' &&
+              typeof unhealthyBody.nodeIp === 'string' &&
+              typeof unhealthyBody.bandwidth === 'string'
+            ) {
+              if (isMountedRef.current) {
+                setHealth(unhealthyBody as NodeHealthResponse);
+                setMeasuredPingMs(unhealthyBody.latencyMs ?? roundTrip);
+                setError(null);
+                setIsLoading(false);
+              }
+              return;
+            }
+          } catch {
+            // Fall through to air-gapped fallback for non-JSON 503 responses
+          }
+        }
         throw new Error(`Health check failed with HTTP ${res.status}`);
       }
 

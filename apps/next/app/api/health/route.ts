@@ -136,6 +136,12 @@ export async function GET(request: Request): Promise<Response> {
     appId: 'hub',
     displayName: 'SunShade Hub',
     rootDir: resolveHubNextRoot(),
+    supabase: {
+      url: process.env.SUPABASE_URL?.trim() || process.env.NEXT_PUBLIC_SUPABASE_URL?.trim(),
+      anonKey:
+        process.env.SUPABASE_ANON_KEY?.trim() ||
+        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim(),
+    },
     deriveStatus: ({ checks }) => {
       if (telemetry.nodeStatus === 'unhealthy') return 'unhealthy';
       if (telemetry.nodeStatus === 'degraded' || checks.database?.status === 'down') {

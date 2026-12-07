@@ -192,5 +192,43 @@ describe('Local Node Status & Network Mode Telemetry', () => {
 
       expect(screen.getByTestId('telemetry-bandwidth').textContent).toContain('Air-Gapped');
     });
+
+    it('preserves unreachable node telemetry when /api/health returns HTTP 503 with structured JSON', async () => {
+      global.fetch = vi.fn().mockResolvedValue(
+        new Response(
+          JSON.stringify({
+            status: 'unhealthy',
+            mode: 'wan-gateway',
+            nodeId: 'flypack-wan-09',
+            nodeIp: '10.240.0.1',
+            latencyMs: 0,
+            bandwidth: '0 Mbps (Unreachable Node)',
+            hubVersion: 'v2.4.1-mesh',
+            uptime: 120,
+            timestamp: new Date().toISOString(),
+          }),
+          {
+            status: 503,
+            headers: { 'Content-Type': 'application/json' },
+          }
+        )
+      );
+
+      render(<NodeStatusPill />);
+
+      await waitFor(() => {
+        expect(screen.getByText(/Degraded \/ Air-Gapped/i)).toBeInTheDocument();
+      });
+
+      const pillBtn = screen.getByRole('button', { name: /Toggle Node Telemetry Popover/i });
+      await act(async () => {
+        fireEvent.click(pillBtn);
+      });
+
+      expect(screen.getByTestId('telemetry-node-ip').textContent).toBe('10.240.0.1');
+      expect(screen.getByTestId('telemetry-bandwidth').textContent).toBe(
+        '0 Mbps (Unreachable Node)'
+      );
+    });
   });
 });

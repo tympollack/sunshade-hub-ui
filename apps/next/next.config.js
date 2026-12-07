@@ -68,6 +68,9 @@ const withTurpopack = {
  * @type {import('next').NextConfig}
  */
 module.exports = {
+  outputFileTracingIncludes: {
+    '/api/health': ['./package.json', '../../package-lock.json'],
+  },
   transpilePackages: [
     'react-native',
     'react-native-web',
