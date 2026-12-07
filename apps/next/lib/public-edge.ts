@@ -20,6 +20,9 @@ const ALLOWED_PUBLIC_SUBDOMAINS = [
 
 const ALLOWED_PUBLIC_ORIGINS = new Set<string>([
   'https://sunshade.icu',
+  'https://patchwork.pages.dev',
+  'https://sunshade-links.pages.dev',
+  'https://staging.sunshade-links.pages.dev',
   ...ALLOWED_PUBLIC_SUBDOMAINS.flatMap((sub) => [
     `https://${sub}.sunshade.icu`,
     `https://${sub}-stag.sunshade.icu`,
