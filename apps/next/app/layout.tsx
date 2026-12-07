@@ -1,5 +1,6 @@
 import { StylesProvider } from './styles-provider'
 import { ThemeProvider } from './theme-provider'
+import { HubTelemetryProvider } from '../components/telemetry/HubTelemetryProvider'
 import './globals.css'
 
 export const metadata = {
@@ -19,7 +20,9 @@ export default function RootLayout({
     <html lang="en" suppressHydrationWarning>
       <body>
         <ThemeProvider>
-          <StylesProvider>{children}</StylesProvider>
+          <StylesProvider>
+            <HubTelemetryProvider>{children}</HubTelemetryProvider>
+          </StylesProvider>
         </ThemeProvider>
       </body>
     </html>
