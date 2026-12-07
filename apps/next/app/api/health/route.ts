@@ -1,7 +1,9 @@
-import { NextResponse, type NextRequest } from 'next/server';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createHealthRouteHandler } from '@digitalcanopy/health';
 
 export type NetworkMode = 'local-mesh' | 'wan-gateway' | 'air-gapped';
-export type HealthStatus = 'healthy' | 'degraded' | 'offline';
+export type HealthStatus = 'healthy' | 'degraded' | 'unhealthy' | 'offline';
 
 export interface NodeHealthResponse {
   status: HealthStatus;
@@ -11,19 +13,49 @@ export interface NodeHealthResponse {
   latencyMs: number;
   bandwidth: string;
   hubVersion: string;
-  uptime: string;
+  uptime: number | string;
   timestamp: string;
+  appId?: string;
+  displayName?: string;
+  version?: string;
+  build?: {
+    commitSha: string | null;
+    shortSha: string | null;
+    branch: string | null;
+    environment: string;
+    buildTime: string | null;
+  };
+  dependencies?: {
+    digitalCanopy: Record<string, string>;
+    resolvedDigitalCanopy?: Record<string, string>;
+  };
 }
 
-export async function GET(request: NextRequest) {
-  const { searchParams } = new URL(request.url);
+function resolveHubNextRoot(): string {
+  const cwd = process.cwd();
+  const nestedAppDir = path.join(cwd, 'apps', 'next');
+  if (fs.existsSync(path.join(nestedAppDir, 'package.json'))) {
+    return nestedAppDir;
+  }
+  return cwd;
+}
+
+async function resolveMeshNodeTelemetry(request: Request): Promise<{
+  nodeStatus: 'healthy' | 'degraded' | 'unhealthy';
+  mode: NetworkMode;
+  nodeId: string;
+  nodeIp: string;
+  latencyMs: number;
+  bandwidth: string;
+  hubVersion: string;
+}> {
+  const urlObj = new URL(request.url);
+  const { searchParams } = urlObj;
   const requestedMode = searchParams.get('mode') as NetworkMode | null;
   const requestedStatus = searchParams.get('status') as HealthStatus | null;
   const forceDegraded = searchParams.get('degraded') === 'true';
   const forceOffline = searchParams.get('offline') === 'true';
 
-  // Determine network mode
-  const urlObj = new URL(request.url);
   const host = (request.headers.get('host') || urlObj.hostname || '').toLowerCase();
   const isLocalHost =
     host.includes('localhost') ||
@@ -40,36 +72,43 @@ export async function GET(request: NextRequest) {
     mode = 'wan-gateway';
   }
 
-  let status: HealthStatus = 'healthy';
+  let nodeStatus: 'healthy' | 'degraded' | 'unhealthy' = 'healthy';
   let latencyMs = mode === 'local-mesh' ? 4 : mode === 'wan-gateway' ? 38 : 0;
-  let bandwidth = mode === 'local-mesh' ? '120 Mbps (Mesh Peer)' : mode === 'wan-gateway' ? '1 Gbps (WAN Fiber)' : '0 Mbps (Air-Gapped)';
+  let bandwidth =
+    mode === 'local-mesh'
+      ? '120 Mbps (Mesh Peer)'
+      : mode === 'wan-gateway'
+      ? '1 Gbps (WAN Fiber)'
+      : '0 Mbps (Air-Gapped)';
 
   if (forceOffline) {
-    status = 'offline';
+    nodeStatus = 'unhealthy';
     latencyMs = 0;
     bandwidth = '0 Mbps';
-  } else if (requestedStatus && ['healthy', 'degraded', 'offline'].includes(requestedStatus)) {
-    status = requestedStatus;
-    if (status === 'offline') {
+  } else if (
+    requestedStatus &&
+    ['healthy', 'degraded', 'unhealthy', 'offline'].includes(requestedStatus)
+  ) {
+    nodeStatus = requestedStatus === 'offline' ? 'unhealthy' : requestedStatus;
+    if (nodeStatus === 'unhealthy') {
       latencyMs = 0;
       bandwidth = '0 Mbps';
     }
   } else if (forceDegraded || mode === 'air-gapped') {
-    status = 'degraded';
+    nodeStatus = 'degraded';
     latencyMs = 0;
   }
 
-  // Active node probe if a telemetry URL is configured
-  if (status === 'healthy' && process.env.SUNSHADE_NODE_HEALTH_URL) {
+  if (nodeStatus === 'healthy' && process.env.SUNSHADE_NODE_HEALTH_URL) {
     try {
       const probeRes = await fetch(process.env.SUNSHADE_NODE_HEALTH_URL, {
         signal: AbortSignal.timeout(1000),
       });
       if (!probeRes.ok) {
-        status = 'degraded';
+        nodeStatus = 'degraded';
       }
     } catch {
-      status = 'offline';
+      nodeStatus = 'unhealthy';
       latencyMs = 0;
       bandwidth = '0 Mbps (Unreachable Node)';
     }
@@ -79,23 +118,40 @@ export async function GET(request: NextRequest) {
     process.env.SUNSHADE_NODE_IP ||
     (mode === 'local-mesh' ? '192.168.88.1' : mode === 'air-gapped' ? '127.0.0.1' : '10.240.0.1');
 
-  const data: NodeHealthResponse = {
-    status,
+  return {
+    nodeStatus,
     mode,
     nodeId: process.env.SUNSHADE_NODE_ID || 'flypack-mesh-alpha-01',
     nodeIp: trustedNodeIp,
     latencyMs,
     bandwidth,
     hubVersion: process.env.NEXT_PUBLIC_APP_VERSION || 'v2.4.1-mesh',
-    uptime: '14d 6h 32m',
-    timestamp: new Date().toISOString(),
   };
+}
 
-  return NextResponse.json(data, {
-    status: 200,
-    headers: {
-      'Cache-Control': 'no-store, no-cache, must-revalidate',
-      'Content-Type': 'application/json',
+export async function GET(request: Request): Promise<Response> {
+  const telemetry = await resolveMeshNodeTelemetry(request);
+
+  const handler = createHealthRouteHandler({
+    appId: 'hub',
+    displayName: 'SunShade Hub',
+    rootDir: resolveHubNextRoot(),
+    deriveStatus: ({ checks }) => {
+      if (telemetry.nodeStatus === 'unhealthy') return 'unhealthy';
+      if (telemetry.nodeStatus === 'degraded' || checks.database?.status === 'down') {
+        return 'degraded';
+      }
+      return 'healthy';
     },
+    getExtraFields: () => ({
+      mode: telemetry.mode,
+      nodeId: telemetry.nodeId,
+      nodeIp: telemetry.nodeIp,
+      latencyMs: telemetry.latencyMs,
+      bandwidth: telemetry.bandwidth,
+      hubVersion: telemetry.hubVersion,
+    }),
   });
+
+  return handler(request);
 }
