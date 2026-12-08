@@ -10,7 +10,7 @@ export interface EcosystemApp {
   bannerUrl: string;
   blurDataUrl?: string;
   launchRoute: string;
-  category: 'Game' | 'Civic Utility' | 'Creative';
+  category: 'Game' | 'Civic Utility' | 'Creative' | 'Platform Utility';
   ctaType: 'Play Now' | 'Launch';
   badgeColor?: string;
   ssoSupported?: boolean;
@@ -21,6 +21,20 @@ export const DEFAULT_BLUR_DATA_URL =
   'data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAADwAQCdASoQAAkAAUAmJaQAA3AA/vsEAAA=';
 
 export const ECOSYSTEM_APPS: EcosystemApp[] = [
+  {
+    id: 'links',
+    name: 'SunShade Links',
+    slug: 'links',
+    bio: 'Privacy-preserving short links, channel-aware campaign URLs, and trust-checked redirects.',
+    releaseTag: 'Beta',
+    version: 'v0.1.0',
+    bannerUrl: '/apps/links.webp',
+    blurDataUrl: DEFAULT_BLUR_DATA_URL,
+    launchRoute: 'https://links.sunshade.icu',
+    category: 'Platform Utility',
+    ctaType: 'Launch',
+    ssoSupported: true,
+  },
   {
     id: 'wsw',
     name: 'War: Second Wind',
