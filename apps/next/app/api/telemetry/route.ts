@@ -23,7 +23,7 @@ function tryRedisClient(): TelemetryRedisClient | null {
     return null;
   }
   try {
-    return getRedis() as unknown as TelemetryRedisClient;
+    return getRedis();
   } catch {
     return null;
   }
