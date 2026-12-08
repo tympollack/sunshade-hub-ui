@@ -16,27 +16,91 @@ vi.mock('next/navigation', () => ({
 
 import { HubTelemetryProvider } from '../components/telemetry/HubTelemetryProvider';
 
-function createFakeRedis(): TelemetryRedisClient {
-  const list: string[] = [];
+function createFakeRedis(options: { autoDecodeEval?: boolean } = {}): TelemetryRedisClient & {
+  pending: string[];
+  inflight: Map<string, { claimedAt: number; items: string[] }>;
+} {
+  const pending: string[] = [];
+  const inflight = new Map<string, { claimedAt: number; items: string[] }>();
+
+  const decodeIfEnabled = (raw: string): unknown => {
+    if (!options.autoDecodeEval) return raw;
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  };
+
   return {
-    async eval(_script, _keys) {
-      return list.splice(0, list.length);
+    pending,
+    inflight,
+    async eval(script, _keys, args) {
+      if (script.includes('ZRANGEBYSCORE')) {
+        const claimId = String(args[0]);
+        const nowMs = Number(args[1]);
+        const cutoffMs = Number(args[2]);
+        const items: string[] = [];
+        for (const [oldId, entry] of Array.from(inflight.entries())) {
+          if (entry.claimedAt <= cutoffMs) {
+            items.push(...entry.items);
+            inflight.delete(oldId);
+          }
+        }
+        if (pending.length > 0) {
+          items.push(...pending.splice(0, pending.length));
+        }
+        if (items.length === 0) return [];
+        inflight.set(claimId, { claimedAt: nowMs, items: [...items] });
+        return items.map(decodeIfEnabled);
+      }
+
+      if (script.includes('ZSCORE')) {
+        const claimId = String(args[0]);
+        const maxLen = Number(args[1]);
+        if (!inflight.has(claimId)) {
+          return [0, pending.length];
+        }
+        inflight.delete(claimId);
+        const requeueItems = args.slice(2).map((item) => String(item));
+        pending.unshift(...requeueItems);
+        if (Number.isFinite(maxLen) && pending.length > maxLen) {
+          pending.splice(0, pending.length - maxLen);
+        }
+        return [1, pending.length];
+      }
+
+      if (script.includes('ZREM')) {
+        const claimId = String(args[0]);
+        const deleted = inflight.delete(claimId);
+        return deleted ? 1 : 0;
+      }
+
+      if (script.includes('ZRANGE')) {
+        let total = pending.length;
+        for (const entry of Array.from(inflight.values())) {
+          total += entry.items.length;
+        }
+        return total;
+      }
+
+      return pending.splice(0, pending.length).map(decodeIfEnabled);
     },
     async rpush(_key, ...elements) {
-      list.push(...elements);
-      return list.length;
+      pending.push(...elements);
+      return pending.length;
     },
     async ltrim(_key, start, stop) {
       if (start < 0 && stop === -1) {
         const keep = Math.abs(start);
-        if (list.length > keep) {
-          list.splice(0, list.length - keep);
+        if (pending.length > keep) {
+          pending.splice(0, pending.length - keep);
         }
       }
       return 'OK';
     },
     async llen() {
-      return list.length;
+      return pending.length;
     },
   };
 }
@@ -290,5 +354,210 @@ describe('Hub Edge Telemetry Collector & Local Store', () => {
       appId: 'sunshade-hub',
       path: '/dashboard',
     });
+  });
+
+  it('accepts and validates Upstash auto-decoded objects alongside JSON strings during Redis drain', async () => {
+    delete process.env.SUNSHADE_TELEMETRY_STORE_PATH;
+    process.env.VERCEL = '1';
+
+    const validDecoded = {
+      name: 'pageview',
+      appId: 'cozy',
+      path: '/decoded',
+      occurredAt: '2026-12-07T15:00:00.000Z',
+      payload: { source: 'upstash' },
+    };
+    const invalidDecoded = {
+      name: 'pageview',
+      appId: 'cozy',
+      path: '/bad',
+      occurredAt: '2026-12-07T15:00:00.000Z',
+      payload: { accessToken: 'secret' },
+    };
+    const validSerialized = JSON.stringify({
+      name: 'app_directory_launch',
+      appId: 'sunshade-hub',
+      path: '/stringified',
+      occurredAt: '2026-12-07T15:01:00.000Z',
+    });
+
+    // Simulate @upstash/redis auto-decoding JSON entries in eval results into JS objects
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    await redis.rpush(
+      'telemetry_events_queue',
+      JSON.stringify(validDecoded),
+      JSON.stringify(invalidDecoded),
+      'not-valid-json'
+    );
+
+    const store = createTelemetryLocalStore({ createRedisClient: () => redis });
+    const delivered: ValidatedTelemetryEvent[] = [];
+    const rpc = vi.fn(async (_fn: string, args: { p_events: ValidatedTelemetryEvent[] }) => {
+      delivered.push(...args.p_events);
+      return { data: args.p_events.length, error: null };
+    });
+
+    const res = await store.flushBuffered({ rpc }, redis);
+    expect(res).toEqual({ flushed: 1, remaining: 0, failed: false });
+    expect(delivered).toEqual([validDecoded]);
+    expect(redis.inflight.size).toBe(0);
+    expect((await store.getStatus()).bufferedCount).toBe(0);
+
+    // Also test mixed decoded object + raw string directly returned from eval
+    const mixedRedis: TelemetryRedisClient = {
+      async eval(script) {
+        if (script.includes('ZRANGEBYSCORE')) {
+          return [validDecoded, validSerialized, invalidDecoded, '{broken'];
+        }
+        if (script.includes('ZREM')) return 1;
+        if (script.includes('ZRANGE')) return 0;
+        return 0;
+      },
+      async rpush() {
+        return 0;
+      },
+      async ltrim() {
+        return 'OK';
+      },
+      async llen() {
+        return 0;
+      },
+    };
+    const mixedDelivered: ValidatedTelemetryEvent[] = [];
+    const mixedStore = createTelemetryLocalStore({ createRedisClient: () => mixedRedis });
+    const mixedRes = await mixedStore.flushBuffered(
+      {
+        rpc: async (_fn, args) => {
+          mixedDelivered.push(...args.p_events);
+          return { data: args.p_events.length, error: null };
+        },
+      },
+      mixedRedis
+    );
+    expect(mixedRes).toEqual({ flushed: 2, remaining: 0, failed: false });
+    expect(mixedDelivered.map((e) => e.path)).toEqual(['/decoded', '/stringified']);
+  });
+
+  it('keeps Redis batches recoverable on RPC failure, partial failure, and stale worker crashes', async () => {
+    delete process.env.SUNSHADE_TELEMETRY_STORE_PATH;
+    process.env.VERCEL = '1';
+
+    let nowMs = 1_000_000;
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const store = createTelemetryLocalStore({
+      createRedisClient: () => redis,
+      claimStaleMs: 500,
+      now: () => nowMs,
+    });
+
+    // 1. Buffer 60 events in Redis and verify total RPC failure preserves all 60 without loss
+    const batch60: ValidatedTelemetryEvent[] = Array.from({ length: 60 }, (_, idx) => ({
+      name: 'pageview',
+      appId: 'cozy',
+      path: `/evt/${idx}`,
+      occurredAt: '2026-12-07T15:00:00.000Z',
+    }));
+    await store.ingest(batch60, null);
+    expect((await store.getStatus()).bufferedCount).toBe(60);
+
+    const failingRpc = vi.fn(async () => ({ data: null, error: new Error('supabase down') }));
+    const failedFlush = await store.flushBuffered({ rpc: failingRpc }, redis);
+    expect(failedFlush).toEqual({ flushed: 0, remaining: 60, failed: true });
+    expect(redis.pending).toHaveLength(60);
+    expect(redis.inflight.size).toBe(0);
+
+    // 2. Partial failure: first 50 succeed, remaining 10 fail -> only 10 stay buffered (no duplicate 50)
+    let callIdx = 0;
+    const delivered: ValidatedTelemetryEvent[] = [];
+    const partialRpc = vi.fn(async (_fn: string, args: { p_events: ValidatedTelemetryEvent[] }) => {
+      callIdx += 1;
+      if (callIdx === 2) {
+        return { data: null, error: new Error('chunk 2 timeout') };
+      }
+      delivered.push(...args.p_events);
+      return { data: args.p_events.length, error: null };
+    });
+
+    const partialFlush = await store.flushBuffered({ rpc: partialRpc }, redis);
+    expect(partialFlush).toEqual({ flushed: 50, remaining: 10, failed: true });
+    expect(delivered).toHaveLength(50);
+    expect(redis.pending).toHaveLength(10);
+    expect(redis.inflight.size).toBe(0);
+
+    // 3. Simulate abandoned in-flight claim (worker crashed after claim before ack/requeue)
+    redis.inflight.set('crashed-claim-1', {
+      claimedAt: nowMs,
+      items: redis.pending.splice(0, redis.pending.length),
+    });
+    expect(redis.pending).toHaveLength(0);
+    expect((await store.getStatus()).bufferedCount).toBe(10);
+
+    // Before claimStaleMs elapses, another worker must NOT steal the active in-flight batch
+    nowMs += 200;
+    const activeRecovery = await store.flushBuffered({ rpc: partialRpc }, redis);
+    expect(activeRecovery).toEqual({ flushed: 0, remaining: 0, failed: false });
+    expect(redis.inflight.size).toBe(1);
+
+    // After claimStaleMs elapses, the abandoned batch is reclaimed, delivered, and acked
+    nowMs += 400;
+    const staleRecovery = await store.flushBuffered(
+      {
+        rpc: async (_fn, args) => {
+          delivered.push(...args.p_events);
+          return { data: args.p_events.length, error: null };
+        },
+      },
+      redis
+    );
+    expect(staleRecovery).toEqual({ flushed: 10, remaining: 0, failed: false });
+    expect(delivered).toHaveLength(60);
+    expect(delivered.map((e) => e.path)).toEqual(batch60.map((e) => e.path));
+    expect(redis.inflight.size).toBe(0);
+    expect((await store.getStatus()).bufferedCount).toBe(0);
+  });
+
+  it('prevents a timed-out worker from requeuing events already reclaimed by another worker', async () => {
+    delete process.env.SUNSHADE_TELEMETRY_STORE_PATH;
+    process.env.VERCEL = '1';
+
+    let nowMs = 2_000_000;
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const workerA = createTelemetryLocalStore({
+      createRedisClient: () => redis,
+      claimStaleMs: 100,
+      now: () => nowMs,
+    });
+    const workerB = createTelemetryLocalStore({
+      createRedisClient: () => redis,
+      claimStaleMs: 100,
+      now: () => nowMs,
+    });
+
+    await workerA.ingest(
+      [{ name: 'pageview', appId: 'cozy', path: '/race', occurredAt: '2026-12-07T15:00:00.000Z' }],
+      null
+    );
+
+    const deliveredByB: ValidatedTelemetryEvent[] = [];
+    const slowFailingRpcA = vi.fn(async () => {
+      // Simulate workerA stalling past claimStaleMs while workerB reclaims & delivers
+      nowMs += 200;
+      await workerB.flushBuffered(
+        {
+          rpc: async (_fn, args) => {
+            deliveredByB.push(...args.p_events);
+            return { data: args.p_events.length, error: null };
+          },
+        },
+        redis
+      );
+      return { data: null, error: new Error('workerA timed out') };
+    });
+
+    await workerA.flushBuffered({ rpc: slowFailingRpcA }, redis);
+    expect(deliveredByB).toHaveLength(1);
+    expect(deliveredByB[0].path).toBe('/race');
+    expect(redis.pending).toHaveLength(0);
+    expect(redis.inflight.size).toBe(0);
   });
 });
