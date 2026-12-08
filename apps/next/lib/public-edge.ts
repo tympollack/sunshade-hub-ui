@@ -1,9 +1,32 @@
 import { NextResponse } from 'next/server';
 
-const ALLOWED_PUBLIC_ORIGINS = new Set([
-  'https://www.sunshade.icu',
+const ALLOWED_PUBLIC_SUBDOMAINS = [
+  'www',
+  'hub',
+  'track',
+  'docs',
+  'links',
+  'publish',
+  'cozy',
+  'patchwork',
+  'valerie',
+  'maps',
+  'chess',
+  'pukhuk',
+  'dartup',
+  'avatar',
+  'makerverse',
+];
+
+const ALLOWED_PUBLIC_ORIGINS = new Set<string>([
   'https://sunshade.icu',
-  'https://www-stag.sunshade.icu',
+  'https://patchwork.pages.dev',
+  'https://sunshade-links.pages.dev',
+  'https://staging.sunshade-links.pages.dev',
+  ...ALLOWED_PUBLIC_SUBDOMAINS.flatMap((sub) => [
+    `https://${sub}.sunshade.icu`,
+    `https://${sub}-stag.sunshade.icu`,
+  ]),
 ]);
 
 export function publicCorsHeaders(origin: string | null): Record<string, string> {

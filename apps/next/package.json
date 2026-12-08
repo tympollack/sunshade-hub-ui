@@ -15,6 +15,7 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1091.0",
     "@aws-sdk/s3-request-presigner": "^3.1091.0",
+    "@digitalcanopy/analytics": "^0.3.0",
     "@digitalcanopy/dramacast": "^0.1.1",
     "@digitalcanopy/health": "^0.2.0",
     "@digitalcanopy/links": "^1.0.1",

@@ -3,6 +3,7 @@ import { createServiceClient } from '../../../../lib/supabase-server';
 import { getRedis, SCORE_EVENTS_STREAM } from '../../../../lib/redis';
 import { verifyCronAuth } from '../../../../utils/cron-auth';
 import { acquireLock, releaseLock } from '../../../../utils/redis-lock';
+import { defaultTelemetryStore, type TelemetryRedisClient } from '../../../../lib/telemetry/localStore';
 
 const LOCK_KEY = 'cron:global_critical_lock';
 const LOCK_TTL_SECS = 120; // 2 minutes — auto-expires if the function crashes
@@ -125,10 +126,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const telemetryRollupResult = await defaultTelemetryStore.flushBuffered(
+      supabase,
+      redis as unknown as TelemetryRedisClient
+    );
+
     return NextResponse.json({
       ok: true,
       scoreRollup: scoreRollupResult,
       matchIngest: matchIngestResult,
+      telemetryRollup: telemetryRollupResult,
     });
   } finally {
     await releaseLock(LOCK_KEY, lockToken);
