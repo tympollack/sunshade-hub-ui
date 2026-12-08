@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React, { act } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ECOSYSTEM_APPS } from '../data/ecosystemApps';
-import { AppCard, AppRegistryGrid, resolveLaunchUrl } from '../components/launchpad/AppCard';
+import { AppCard, AppRegistryGrid, resolveLaunchUrl, sharesSunShadeCookieDomain } from '../components/launchpad/AppCard';
 
 let mockSession: any = {
   access_token: 'test_access_token_123',
@@ -67,7 +67,7 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
     expect(img.getAttribute('src')).toContain('wsw.webp');
   });
 
-  it('uses the shared SunShade cookie domain without exposing tokens in the URL', async () => {
+  it('keeps fragment handoff when Hub is hosted outside the shared cookie domain', async () => {
     const cozyApp = ECOSYSTEM_APPS.find((a) => a.id === 'cozy')!;
     const onLaunchMock = vi.fn();
 
@@ -85,8 +85,15 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
     const [calledApp, finalUrl] = onLaunchMock.mock.calls[0];
     expect(calledApp.id).toBe('cozy');
     expect(finalUrl).toContain('https://cozy.sunshade.icu');
-    expect(finalUrl).not.toContain('access_token');
-    expect(finalUrl).not.toContain('refresh_token');
+    expect(finalUrl).toContain('access_token=test_access_token_123');
+    expect(finalUrl).toContain('refresh_token=test_refresh_token_456');
+  });
+
+  it('shares the Hub cookie only when both Hub and target are SunShade domains', () => {
+    expect(sharesSunShadeCookieDomain('hub.sunshade.icu', 'https://links.sunshade.icu')).toBe(true);
+    expect(sharesSunShadeCookieDomain('hub-stag.sunshade.icu', 'https://links-stag.sunshade.icu')).toBe(true);
+    expect(sharesSunShadeCookieDomain('sunshade-hub-ui.vercel.app', 'https://links-stag.sunshade.icu')).toBe(false);
+    expect(sharesSunShadeCookieDomain('hub.sunshade.icu', 'https://example.com')).toBe(false);
   });
 
   it('adds a Links launchpad card for the production links service', () => {

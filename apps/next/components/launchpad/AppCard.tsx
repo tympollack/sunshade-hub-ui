@@ -50,6 +50,17 @@ export function getAppReleaseBadge(tag: ReleaseTag) {
   }
 }
 
+export function sharesSunShadeCookieDomain(originHostname: string, targetUrl: string): boolean {
+  try {
+    const originHost = originHostname.toLowerCase();
+    const targetHost = new URL(targetUrl).hostname.toLowerCase();
+    const inSharedDomain = (host: string) => host === 'sunshade.icu' || host.endsWith('.sunshade.icu');
+    return inSharedDomain(originHost) && inSharedDomain(targetHost);
+  } catch {
+    return false;
+  }
+}
+
 export function resolveLaunchUrl(rawRoute: string): string {
   if (typeof window === 'undefined') return rawRoute;
 
@@ -119,17 +130,10 @@ export function AppCard({
       if (app.ssoSupported) {
         const { data } = await supabase.auth.getSession();
         if (data?.session) {
-          let sharesHubCookieDomain = false;
-          try {
-            const targetHost = new URL(targetBase).hostname.toLowerCase();
-            sharesHubCookieDomain = targetHost === 'sunshade.icu' || targetHost.endsWith('.sunshade.icu');
-          } catch {
-            sharesHubCookieDomain = false;
-          }
-
-          // *.sunshade.icu apps already share the Hub auth cookie. Only use
-          // fragment token handoff for external/preview hosts that cannot read it.
-          if (!sharesHubCookieDomain) {
+          // Production and staging Hub hosts share their auth cookie with other
+          // *.sunshade.icu apps. Preview and local Hub hosts do not, so those
+          // launches still need the fragment token handoff.
+          if (!sharesSunShadeCookieDomain(window.location.hostname, targetBase)) {
             finalUrl = buildTokenRedirectUrl(targetBase, {
               access_token: data.session.access_token,
               refresh_token: data.session.refresh_token,
