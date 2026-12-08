@@ -8,7 +8,7 @@
     "@digitalcanopy/ui": "^0.2.0",
     "dripsy": "^4.3.3",
     "moti": "^0.30.0",
-    "solito": "next"
+    "solito": "^5.0.0"
   },
   "sideEffects": false
 }

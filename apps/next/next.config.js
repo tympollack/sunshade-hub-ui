@@ -2,39 +2,6 @@ const path = require('path')
 /**
  * @type {import('next').NextConfig}
  */
-const withWebpack = {
-  webpack(config) {
-    if (!config.resolve) {
-      config.resolve = {}
-    }
-
-    config.resolve.alias = {
-      ...(config.resolve.alias || {}),
-      'react-native': 'react-native-web',
-      'react-native$': 'react-native-web',
-      'react-native/Libraries/EventEmitter/RCTDeviceEventEmitter$':
-        'react-native-web/dist/vendor/react-native/NativeEventEmitter/RCTDeviceEventEmitter',
-      'react-native/Libraries/vendor/emitter/EventEmitter$':
-        'react-native-web/dist/vendor/react-native/emitter/EventEmitter',
-      'react-native/Libraries/EventEmitter/NativeEventEmitter$':
-        'react-native-web/dist/vendor/react-native/NativeEventEmitter',
-    }
-
-    config.resolve.extensions = [
-      '.web.js',
-      '.web.jsx',
-      '.web.ts',
-      '.web.tsx',
-      ...(config.resolve?.extensions ?? []),
-    ]
-
-    return config
-  },
-}
-
-/**
- * @type {import('next').NextConfig}
- */
 const withTurpopack = {
   turbopack: {
     resolveAlias: {
@@ -68,6 +35,9 @@ const withTurpopack = {
  * @type {import('next').NextConfig}
  */
 module.exports = {
+  outputFileTracingIncludes: {
+    '/api/health': ['./package.json', '../../package-lock.json'],
+  },
   transpilePackages: [
     'react-native',
     'react-native-web',
@@ -117,6 +87,5 @@ module.exports = {
     ]
   },
 
-  ...withWebpack,
   ...withTurpopack,
 }
