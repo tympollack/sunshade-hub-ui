@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import React from 'react';
@@ -6,6 +6,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { NextRequest } from 'next/server';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createTelemetryLocalStore, type TelemetryRedisClient } from '../lib/telemetry/localStore';
+import {
+  claimRedisQueue,
+  REDIS_CLAIM_SCRIPT,
+  TELEMETRY_EVENTS_INFLIGHT_INDEX,
+  TELEMETRY_EVENTS_INFLIGHT_PREFIX,
+  TELEMETRY_EVENTS_QUEUE,
+} from '../lib/telemetry/redisQueue';
 import { parseTelemetryBatch, type ValidatedTelemetryEvent } from '../lib/telemetry/validation';
 import { publicCorsHeaders } from '../lib/public-edge';
 import { GET as telemetryGet, OPTIONS as telemetryOptions, POST as telemetryPost } from '../app/api/telemetry/route';
@@ -19,9 +26,11 @@ import { HubTelemetryProvider } from '../components/telemetry/HubTelemetryProvid
 function createFakeRedis(options: { autoDecodeEval?: boolean } = {}): TelemetryRedisClient & {
   pending: string[];
   inflight: Map<string, { claimedAt: number; items: string[] }>;
+  requeuedReceipts: Set<string>;
 } {
   const pending: string[] = [];
   const inflight = new Map<string, { claimedAt: number; items: string[] }>();
+  const requeuedReceipts = new Set<string>();
 
   const decodeIfEnabled = (raw: string): unknown => {
     if (!options.autoDecodeEval) return raw;
@@ -35,11 +44,16 @@ function createFakeRedis(options: { autoDecodeEval?: boolean } = {}): TelemetryR
   return {
     pending,
     inflight,
+    requeuedReceipts,
     async eval(script, _keys, args) {
       if (script.includes('ZRANGEBYSCORE')) {
         const claimId = String(args[0]);
         const nowMs = Number(args[1]);
         const cutoffMs = Number(args[2]);
+        const existing = inflight.get(claimId);
+        if (existing) {
+          return existing.items.map(decodeIfEnabled);
+        }
         const items: string[] = [];
         for (const [oldId, entry] of Array.from(inflight.entries())) {
           if (entry.claimedAt <= cutoffMs) {
@@ -55,19 +69,40 @@ function createFakeRedis(options: { autoDecodeEval?: boolean } = {}): TelemetryR
         return items.map(decodeIfEnabled);
       }
 
-      if (script.includes('ZSCORE')) {
+      if (script.includes('LPUSH')) {
         const claimId = String(args[0]);
         const maxLen = Number(args[1]);
+        if (requeuedReceipts.has(claimId)) {
+          return [1, pending.length];
+        }
         if (!inflight.has(claimId)) {
           return [0, pending.length];
         }
         inflight.delete(claimId);
-        const requeueItems = args.slice(2).map((item) => String(item));
+        const requeueItems = args.slice(3).map((item) => String(item));
         pending.unshift(...requeueItems);
         if (Number.isFinite(maxLen) && pending.length > maxLen) {
           pending.splice(0, pending.length - maxLen);
         }
+        requeuedReceipts.add(claimId);
         return [1, pending.length];
+      }
+
+      if (script.includes('ZADD')) {
+        const claimId = String(args[0]);
+        const targetLen = Number(args[1]);
+        const nowMs = Number(args[2]);
+        const entry = inflight.get(claimId);
+        if (!entry) return 0;
+        if (!Number.isFinite(targetLen) || targetLen <= 0) {
+          inflight.delete(claimId);
+          return 1;
+        }
+        if (entry.items.length > targetLen) {
+          entry.items = entry.items.slice(entry.items.length - targetLen);
+        }
+        entry.claimedAt = nowMs;
+        return 1;
       }
 
       if (script.includes('ZREM')) {
@@ -126,46 +161,17 @@ describe('Hub Edge Telemetry Collector & Local Store', () => {
   });
 
   it('rejects forbidden keys, query strings, and oversized event/batch payloads', () => {
-    expect(
-      parseTelemetryBatch({
-        events: [
-          {
-            name: 'pageview',
-            appId: 'cozy',
-            path: '/',
-            occurredAt: '2026-12-07T15:00:00.000Z',
-            payload: { accessToken: 'secret' },
-          },
-        ],
-      })
-    ).toBeNull();
+    expect(parseTelemetryBatch({
+      events: [{ name: 'pageview', appId: 'cozy', path: '/', occurredAt: '2026-12-07T15:00:00.000Z', payload: { accessToken: 'secret' } }],
+    })).toBeNull();
 
-    expect(
-      parseTelemetryBatch({
-        events: [
-          {
-            name: 'pageview',
-            appId: 'cozy',
-            path: '/?token=abc',
-            occurredAt: '2026-12-07T15:00:00.000Z',
-          },
-        ],
-      })
-    ).toBeNull();
+    expect(parseTelemetryBatch({
+      events: [{ name: 'pageview', appId: 'cozy', path: '/?token=abc', occurredAt: '2026-12-07T15:00:00.000Z' }],
+    })).toBeNull();
 
-    expect(
-      parseTelemetryBatch({
-        events: [
-          {
-            name: 'pageview',
-            appId: 'cozy',
-            path: '/',
-            occurredAt: '2026-12-07T15:00:00.000Z',
-            payload: { blob: 'x'.repeat(5000) },
-          },
-        ],
-      })
-    ).toBeNull();
+    expect(parseTelemetryBatch({
+      events: [{ name: 'pageview', appId: 'cozy', path: '/', occurredAt: '2026-12-07T15:00:00.000Z', payload: { blob: 'x'.repeat(5000) } }],
+    })).toBeNull();
 
     const chunkedOversizeBatch = Array.from({ length: 12 }, (_, idx) => ({
       name: 'pageview',
@@ -176,24 +182,15 @@ describe('Hub Edge Telemetry Collector & Local Store', () => {
     }));
     expect(parseTelemetryBatch({ events: chunkedOversizeBatch })).toBeNull();
 
-    expect(
-      parseTelemetryBatch(
-        {
-          name: 'app_directory_launch',
-          appId: 'sunshade-hub',
-          path: '/dashboard',
-          occurredAt: '2026-12-07T15:00:00.000Z',
-          payload: { targetApp: 'cozy' },
-        },
-        { allowSingleEvent: true }
-      )
-    ).toHaveLength(1);
+    expect(parseTelemetryBatch(
+      { name: 'app_directory_launch', appId: 'sunshade-hub', path: '/dashboard', occurredAt: '2026-12-07T15:00:00.000Z', payload: { targetApp: 'cozy' } },
+      { allowSingleEvent: true }
+    )).toHaveLength(1);
   });
 
   it('persists only the unsent suffix on partial chunk failure to prevent duplicate rollups', async () => {
     const storePath = path.join(tempDir, 'partial-failure.ndjson');
     const store = createTelemetryLocalStore({ storePath });
-
     const initial50: ValidatedTelemetryEvent[] = Array.from({ length: 50 }, (_, idx) => ({
       name: 'pageview',
       appId: 'cozy',
@@ -206,51 +203,23 @@ describe('Hub Edge Telemetry Collector & Local Store', () => {
     const delivered: ValidatedTelemetryEvent[] = [];
     const partialRpc = vi.fn(async (_fn: string, args: { p_events: ValidatedTelemetryEvent[] }) => {
       call += 1;
-      if (call === 2) {
-        return { data: null, error: new Error('chunk 2 failed') };
-      }
+      if (call === 2) return { data: null, error: new Error('chunk 2 failed') };
       delivered.push(...args.p_events);
       return { data: args.p_events.length, error: null };
     });
 
     const res1 = await store.ingest(
-      [
-        {
-          name: 'pageview',
-          appId: 'cozy',
-          path: '/item/50',
-          occurredAt: '2026-12-07T15:01:00.000Z',
-        },
-      ],
+      [{ name: 'pageview', appId: 'cozy', path: '/item/50', occurredAt: '2026-12-07T15:01:00.000Z' }],
       { rpc: partialRpc }
     );
-
-    expect(res1).toEqual({
-      mode: 'local-store',
-      accepted: 1,
-      flushedFromLocal: 50,
-      bufferedCount: 1,
-    });
+    expect(res1).toEqual({ mode: 'local-store', accepted: 1, flushedFromLocal: 50, bufferedCount: 1 });
     expect(delivered).toHaveLength(50);
 
     const res2 = await store.ingest(
-      [
-        {
-          name: 'pageview',
-          appId: 'cozy',
-          path: '/item/51',
-          occurredAt: '2026-12-07T15:02:00.000Z',
-        },
-      ],
+      [{ name: 'pageview', appId: 'cozy', path: '/item/51', occurredAt: '2026-12-07T15:02:00.000Z' }],
       { rpc: partialRpc }
     );
-
-    expect(res2).toEqual({
-      mode: 'rollup',
-      accepted: 1,
-      flushedFromLocal: 1,
-      bufferedCount: 0,
-    });
+    expect(res2).toEqual({ mode: 'rollup', accepted: 1, flushedFromLocal: 1, bufferedCount: 0 });
     expect(delivered.map((e) => e.path).slice(49)).toEqual(['/item/49', '/item/50', '/item/51']);
     expect(delivered).toHaveLength(52);
   });
@@ -558,6 +527,172 @@ describe('Hub Edge Telemetry Collector & Local Store', () => {
     expect(deliveredByB).toHaveLength(1);
     expect(deliveredByB[0].path).toBe('/race');
     expect(redis.pending).toHaveLength(0);
+    expect(redis.inflight.size).toBe(0);
+  });
+
+  it('makes claiming idempotent for a given claimId when retried after new pending items arrive', async () => {
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const firstEvent = {
+      name: 'pageview',
+      appId: 'cozy',
+      path: '/first',
+      occurredAt: '2026-12-07T15:00:00.000Z',
+    };
+    const secondEvent = {
+      name: 'pageview',
+      appId: 'cozy',
+      path: '/second',
+      occurredAt: '2026-12-07T15:01:00.000Z',
+    };
+    await redis.rpush(TELEMETRY_EVENTS_QUEUE, JSON.stringify(firstEvent));
+
+    const claimId = 'retry-claim-1';
+    const keys = [
+      TELEMETRY_EVENTS_QUEUE,
+      TELEMETRY_EVENTS_INFLIGHT_INDEX,
+      `${TELEMETRY_EVENTS_INFLIGHT_PREFIX}${claimId}`,
+    ];
+    const args = [claimId, '1000', '0', TELEMETRY_EVENTS_INFLIGHT_PREFIX];
+
+    const firstAttempt = (await redis.eval(REDIS_CLAIM_SCRIPT, keys, args)) as ValidatedTelemetryEvent[];
+    await redis.rpush(TELEMETRY_EVENTS_QUEUE, JSON.stringify(secondEvent));
+    const retryAttempt = (await redis.eval(REDIS_CLAIM_SCRIPT, keys, args)) as ValidatedTelemetryEvent[];
+
+    expect(firstAttempt.map((e) => e.path)).toEqual(['/first']);
+    expect(retryAttempt.map((e) => e.path)).toEqual(['/first']);
+    expect(redis.inflight.get(claimId)?.items).toHaveLength(1);
+    expect(redis.pending).toHaveLength(1);
+
+    const nextClaim = await claimRedisQueue(redis, 1001, 500, 'next-claim-2');
+    expect(nextClaim?.entries.map((e) => e.event.path)).toEqual(['/second']);
+  });
+
+  it('trims committed chunks from the in-flight claim before crashing so stale recovery skips committed chunks', async () => {
+    let nowMs = 3_000_000;
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const store = createTelemetryLocalStore({ createRedisClient: () => redis, claimStaleMs: 200, now: () => nowMs });
+    const batch80: ValidatedTelemetryEvent[] = Array.from({ length: 80 }, (_, idx) => ({
+      name: 'pageview',
+      appId: 'cozy',
+      path: `/chunk/${idx}`,
+      occurredAt: '2026-12-07T15:00:00.000Z',
+    }));
+    await store.ingest(batch80, null);
+
+    const delivered: ValidatedTelemetryEvent[] = [];
+    const baseEval = redis.eval.bind(redis);
+    const crashBeforeRequeueRedis: TelemetryRedisClient = {
+      ...redis,
+      async eval(script, keys, args) {
+        if (script.includes('LPUSH')) throw new Error('process died before requeue');
+        return baseEval(script, keys, args);
+      },
+    };
+
+    let callCount = 0;
+    await store.flushBuffered(
+      {
+        rpc: async (_fn, args) => {
+          callCount += 1;
+          if (callCount === 2) return { data: null, error: new Error('chunk 2 died') };
+          delivered.push(...args.p_events);
+          return { data: args.p_events.length, error: null };
+        },
+      },
+      crashBeforeRequeueRedis
+    );
+    // Chunk 1 (50) committed and trimmed in-flight claim down to the remaining 30 uncommitted events
+    expect(delivered).toHaveLength(50);
+    expect(Array.from(redis.inflight.values())[0]?.items).toHaveLength(30);
+
+    nowMs += 300;
+    const recovered = await store.flushBuffered(
+      {
+        rpc: async (_fn, args) => {
+          delivered.push(...args.p_events);
+          return { data: args.p_events.length, error: null };
+        },
+      },
+      redis
+    );
+    expect(recovered).toEqual({ flushed: 30, remaining: 0, failed: false });
+    expect(delivered.map((e) => e.path)).toEqual(batch80.map((e) => e.path));
+  });
+
+  it('never copies claimed Redis events to local fallback and deduplicates uncertain requeues by deliveryId', async () => {
+    const storePath = path.join(tempDir, 'no-dup-fallback.ndjson');
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const store = createTelemetryLocalStore({ storePath, createRedisClient: () => redis, claimStaleMs: 100 });
+    await store.ingest(
+      [{ name: 'pageview', appId: 'cozy', path: '/from-redis', occurredAt: '2026-12-07T15:00:00.000Z' }],
+      null
+    );
+
+    const baseEval = redis.eval.bind(redis);
+    const uncertainRequeueRedis: TelemetryRedisClient = {
+      ...redis,
+      async eval(script, keys, args) {
+        const res = await baseEval(script, keys, args);
+        if (script.includes('LPUSH')) throw new Error('requeue committed on Redis but HTTP reply was lost');
+        return res;
+      },
+    };
+
+    const res = await store.ingest(
+      [{ name: 'pageview', appId: 'cozy', path: '/new-intake', occurredAt: '2026-12-07T15:01:00.000Z' }],
+      { rpc: async () => ({ data: null, error: new Error('supabase offline') }) },
+      uncertainRequeueRedis
+    );
+    expect(res).toEqual({ mode: 'local-store', accepted: 1, flushedFromLocal: 0, bufferedCount: 1 });
+
+    const localContents = await readFile(storePath, 'utf8');
+    expect(localContents).toContain('/new-intake');
+    expect(localContents).not.toContain('/from-redis');
+
+    const delivered: ValidatedTelemetryEvent[] = [];
+    const flushed = await store.flushBuffered(
+      {
+        rpc: async (_fn, args) => {
+          delivered.push(...args.p_events);
+          return { data: args.p_events.length, error: null };
+        },
+      },
+      redis
+    );
+    expect(flushed).toEqual({ flushed: 2, remaining: 0, failed: false });
+    expect(delivered.map((e) => e.path)).toEqual(['/from-redis', '/new-intake']);
+  });
+
+  it('keeps requeue retry-stable on lost HTTP reply without duplicating intake events', async () => {
+    const redis = createFakeRedis({ autoDecodeEval: true });
+    const store = createTelemetryLocalStore({ createRedisClient: () => redis });
+    await store.ingest(
+      [{ name: 'pageview', appId: 'cozy', path: '/queued-1', occurredAt: '2026-12-07T15:00:00.000Z' }],
+      null
+    );
+
+    const baseEval = redis.eval.bind(redis);
+    let retried = false;
+    const retryingRedis: TelemetryRedisClient = {
+      ...redis,
+      async eval(script, keys, args) {
+        if (script.includes('LPUSH') && !retried) {
+          retried = true;
+          await baseEval(script, keys, args);
+          return baseEval(script, keys, args);
+        }
+        return baseEval(script, keys, args);
+      },
+    };
+
+    const res = await store.ingest(
+      [{ name: 'pageview', appId: 'cozy', path: '/intake-2', occurredAt: '2026-12-07T15:01:00.000Z' }],
+      { rpc: async () => ({ data: null, error: new Error('rpc down') }) },
+      retryingRedis
+    );
+    expect(retried).toBe(true);
+    expect(res).toEqual({ mode: 'redis-queue', accepted: 1, flushedFromLocal: 0, bufferedCount: 2 });
+    expect(redis.pending).toHaveLength(2);
     expect(redis.inflight.size).toBe(0);
   });
 });
