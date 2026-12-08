@@ -119,10 +119,22 @@ export function AppCard({
       if (app.ssoSupported) {
         const { data } = await supabase.auth.getSession();
         if (data?.session) {
-          finalUrl = buildTokenRedirectUrl(targetBase, {
-            access_token: data.session.access_token,
-            refresh_token: data.session.refresh_token,
-          });
+          let sharesHubCookieDomain = false;
+          try {
+            const targetHost = new URL(targetBase).hostname.toLowerCase();
+            sharesHubCookieDomain = targetHost === 'sunshade.icu' || targetHost.endsWith('.sunshade.icu');
+          } catch {
+            sharesHubCookieDomain = false;
+          }
+
+          // *.sunshade.icu apps already share the Hub auth cookie. Only use
+          // fragment token handoff for external/preview hosts that cannot read it.
+          if (!sharesHubCookieDomain) {
+            finalUrl = buildTokenRedirectUrl(targetBase, {
+              access_token: data.session.access_token,
+              refresh_token: data.session.refresh_token,
+            });
+          }
         }
       }
 
