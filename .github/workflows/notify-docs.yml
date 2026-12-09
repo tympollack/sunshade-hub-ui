@@ -4,7 +4,7 @@ on:
     branches: [main, staging]
     paths:
       - 'docs/**'
-      - 'README.md'
+      - 'readme.md'
       - 'ARCHITECTURE.md'
       - 'CONTRIBUTING.md'
 

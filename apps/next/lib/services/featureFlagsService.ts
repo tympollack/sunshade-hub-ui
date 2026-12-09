@@ -23,6 +23,7 @@ export const DEFAULT_HUB_FEATURE_FLAGS: Record<string, boolean> = {
   card_patchwork: true,
   card_valerie: true,
   card_makerverse: true,
+  card_links: false,
   // Widgets & systems
   widget_dartup: true,
   widget_chess: true,

@@ -58,6 +58,13 @@ const INITIAL_FLAGS_FALLBACK: HubFeatureFlag[] = [
     enabled: DEFAULT_HUB_FEATURE_FLAGS.card_makerverse ?? true,
   },
   {
+    key: 'card_links',
+    name: 'SunShade Links Launchpad Card',
+    description: 'Display SunShade Links in the Ecosystem Launchpad showcase',
+    category: 'card',
+    enabled: DEFAULT_HUB_FEATURE_FLAGS.card_links ?? false,
+  },
+  {
     key: 'widget_dartup',
     name: 'Dart Up! Widget',
     description: 'Mount the real-time Dart Up! pilot telemetry and launch widget on the Hub Overview',
