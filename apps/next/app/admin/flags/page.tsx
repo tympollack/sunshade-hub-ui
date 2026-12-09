@@ -62,7 +62,7 @@ const INITIAL_FLAGS_FALLBACK: HubFeatureFlag[] = [
     name: 'SunShade Links Launchpad Card',
     description: 'Display SunShade Links in the Ecosystem Launchpad showcase',
     category: 'card',
-    enabled: DEFAULT_HUB_FEATURE_FLAGS.card_links ?? true,
+    enabled: DEFAULT_HUB_FEATURE_FLAGS.card_links ?? false,
   },
   {
     key: 'widget_dartup',

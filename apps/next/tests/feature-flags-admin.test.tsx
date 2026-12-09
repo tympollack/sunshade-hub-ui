@@ -49,6 +49,14 @@ describe('FeatureFlagsService Core Logic', () => {
     expect(isFeatureEnabled(flags, 'unregistered_flag', false)).toBe(false);
   });
 
+  it('keeps card_links disabled by default until production links is live', () => {
+    const flags = normalizeFeatureFlags(null);
+    expect(flags.card_links).toBe(false);
+
+    const visible = filterVisibleLaunchpadApps(ECOSYSTEM_APPS, undefined);
+    expect(visible.some((a) => a.id === 'links')).toBe(false);
+  });
+
   it('filters launchpad apps according to card visibility flags', () => {
     const flags = {
       card_dartup: false,
@@ -58,6 +66,7 @@ describe('FeatureFlagsService Core Logic', () => {
       card_patchwork: true,
       card_valerie: true,
       card_makerverse: true,
+      card_links: true,
     };
 
     const visible = filterVisibleLaunchpadApps(ECOSYSTEM_APPS, flags);
