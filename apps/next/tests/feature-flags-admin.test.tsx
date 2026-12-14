@@ -49,12 +49,12 @@ describe('FeatureFlagsService Core Logic', () => {
     expect(isFeatureEnabled(flags, 'unregistered_flag', false)).toBe(false);
   });
 
-  it('keeps card_links disabled by default until production links is live', () => {
+  it('enables card_links by default once production links is live', () => {
     const flags = normalizeFeatureFlags(null);
-    expect(flags.card_links).toBe(false);
+    expect(flags.card_links).toBe(true);
 
     const visible = filterVisibleLaunchpadApps(ECOSYSTEM_APPS, undefined);
-    expect(visible.some((a) => a.id === 'links')).toBe(false);
+    expect(visible.some((a) => a.id === 'links')).toBe(true);
   });
 
   it('filters launchpad apps according to card visibility flags', () => {
