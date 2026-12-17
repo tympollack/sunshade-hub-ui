@@ -35,8 +35,10 @@ const withTurpopack = {
  * @type {import('next').NextConfig}
  */
 module.exports = {
+  // Monorepo: trace from the repo root so the hoisted root package-lock.json is reachable.
+  outputFileTracingRoot: path.resolve(__dirname, '../..'),
   outputFileTracingIncludes: {
-    '/api/health': ['./package.json', '../../package-lock.json'],
+    '/api/health': ['./package.json', '../../package.json', '../../package-lock.json'],
   },
   transpilePackages: [
     'react-native',
