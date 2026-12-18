@@ -252,5 +252,17 @@ describe('Redirect Validator & Votary Cross-Domain Handshake', () => {
         url: 'https://valerie-git-feat.vercel.app/auth/callback#access_token=acc-123&refresh_token=ref-456&next=%2Fpolls%2F1',
       });
     });
+
+    it('preserves query parameters such as state and next when target is already /auth/callback on preview origins', () => {
+      const previewCallback = resolvePostAuthRedirectUrl(
+        'https://hub-admin-gateway-e1cva2wnd-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid&next=%2Freleases',
+        session,
+        'https://hub-stag.sunshade.icu'
+      );
+      expect(previewCallback).toEqual({
+        kind: 'external',
+        url: 'https://hub-admin-gateway-e1cva2wnd-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid&next=%2Freleases#access_token=acc-123&refresh_token=ref-456',
+      });
+    });
   });
 });

@@ -248,9 +248,13 @@ export function resolvePostAuthRedirectUrl(
       const hashParams = new URLSearchParams();
       hashParams.set('access_token', session.access_token);
       hashParams.set('refresh_token', session.refresh_token);
-      const nextPath = parsed.pathname + parsed.search;
-      if (nextPath && nextPath !== '/') {
-        hashParams.set('next', nextPath);
+      if (parsed.pathname === '/auth/callback') {
+        callbackUrl.search = parsed.search;
+      } else {
+        const nextPath = parsed.pathname + parsed.search;
+        if (nextPath && nextPath !== '/') {
+          hashParams.set('next', nextPath);
+        }
       }
       callbackUrl.hash = hashParams.toString();
       return { kind: 'external', url: callbackUrl.toString() };
