@@ -123,11 +123,19 @@ export async function GET(request: NextRequest) {
     return NextResponse.redirect(errorUrl);
   }
 
-  // Fallback if no code/tokenHash present - validate next URL to prevent open redirects
+  // Fallback if no code/tokenHash present - enforce same-origin target so fragments never leak cross-origin
   const validatedFallback = getValidatedRedirectUrl(nextParam, '/dashboard');
-  const fallbackUrl = validatedFallback.startsWith('/')
-    ? new URL(validatedFallback, requestUrl.origin)
-    : new URL(validatedFallback);
+  let fallbackUrl = new URL('/dashboard', requestUrl.origin);
+  try {
+    const candidate = validatedFallback.startsWith('/')
+      ? new URL(validatedFallback, requestUrl.origin)
+      : new URL(validatedFallback);
+    if (candidate.origin === requestUrl.origin) {
+      fallbackUrl = candidate;
+    }
+  } catch {
+    fallbackUrl = new URL('/dashboard', requestUrl.origin);
+  }
 
   return NextResponse.redirect(fallbackUrl);
 }
