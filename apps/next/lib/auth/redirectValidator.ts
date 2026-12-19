@@ -188,6 +188,25 @@ export function buildVotarySsoRedirectUrl(
   }
 }
 
+function isSafeSameOriginRelativePath(raw: string | null, baseOrigin: string): boolean {
+  if (!raw || typeof raw !== 'string') return false;
+  const trimmed = raw.trim();
+  if (
+    !trimmed.startsWith('/') ||
+    trimmed.startsWith('//') ||
+    trimmed.includes('\\') ||
+    /[\u0000-\u001f\u007f]/.test(trimmed)
+  ) {
+    return false;
+  }
+  try {
+    const resolved = new URL(trimmed, baseOrigin);
+    return resolved.origin === baseOrigin;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Resolves the final post-authentication destination URL across The Votary,
  * shared `.sunshade.icu` subdomains, same-origin Hub paths, and cross-domain preview apps (`*.vercel.app`),
@@ -248,9 +267,20 @@ export function resolvePostAuthRedirectUrl(
       const hashParams = new URLSearchParams();
       hashParams.set('access_token', session.access_token);
       hashParams.set('refresh_token', session.refresh_token);
-      const nextPath = parsed.pathname + parsed.search;
-      if (nextPath && nextPath !== '/') {
-        hashParams.set('next', nextPath);
+      if (parsed.pathname === '/auth/callback') {
+        const state = parsed.searchParams.get('state');
+        if (state) {
+          callbackUrl.searchParams.set('state', state);
+        }
+        const next = parsed.searchParams.get('next');
+        if (next && isSafeSameOriginRelativePath(next, parsed.origin)) {
+          callbackUrl.searchParams.set('next', next.trim());
+        }
+      } else {
+        const nextPath = parsed.pathname + parsed.search;
+        if (nextPath && nextPath !== '/') {
+          hashParams.set('next', nextPath);
+        }
       }
       callbackUrl.hash = hashParams.toString();
       return { kind: 'external', url: callbackUrl.toString() };
