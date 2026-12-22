@@ -1,4 +1,12 @@
 const path = require('path')
+const { createNextSecurityHeaders } = require('@digitalcanopy/security/next')
+const { createSunshadeCspDirectives } = require('@digitalcanopy/security')
+
+const cspDirectives = createSunshadeCspDirectives({
+  environment: 'production',
+  additionalConnectSrc: ['https://*.sunshade.icu', 'wss://*.sunshade.icu'],
+  additionalImgSrc: ['https://*.sunshade.icu', 'https://*.r2.dev'],
+})
 /**
  * @type {import('next').NextConfig}
  */
@@ -58,35 +66,32 @@ module.exports = {
   reactStrictMode: false, // reanimated doesn't support this on web
 
   async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-        ],
-      },
-      {
-        source: '/reset-password',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'no-referrer',
-          },
-        ],
-      },
-      {
-        source: '/reset-password/:path*',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'no-referrer',
-          },
-        ],
-      },
-    ]
+    return createNextSecurityHeaders({
+      environment: 'production',
+      csp: cspDirectives,
+      cspReportOnly: process.env.SECURITY_CSP_REPORT_ONLY !== 'false',
+      hsts: true,
+      additionalRoutes: [
+        {
+          source: '/reset-password',
+          headers: [
+            {
+              key: 'Referrer-Policy',
+              value: 'no-referrer',
+            },
+          ],
+        },
+        {
+          source: '/reset-password/:path*',
+          headers: [
+            {
+              key: 'Referrer-Policy',
+              value: 'no-referrer',
+            },
+          ],
+        },
+      ],
+    })
   },
 
   ...withTurpopack,

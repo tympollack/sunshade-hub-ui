@@ -20,6 +20,7 @@
     "@digitalcanopy/health": "^0.2.1",
     "@digitalcanopy/links": "^1.0.1",
     "@digitalcanopy/reels-engine": "^0.1.1",
+    "@digitalcanopy/security": "^0.2.0",
     "@digitalcanopy/supabase": "^0.1.0",
     "@digitalcanopy/ui": "^0.3.0",
     "@supabase/ssr": "^0.12.0",
@@ -50,7 +51,7 @@
     "jsdom": "^30.0.1",
     "postcss": "^8.4.49",
     "tailwindcss": "^3.4.19",
-    "vitest": "5.1.2",
-    "vite": "8.3.8"
+    "vite": "8.3.8",
+    "vitest": "5.1.2"
   }
 }
