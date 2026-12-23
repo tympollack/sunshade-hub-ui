@@ -1,0 +1,2 @@
+# Verified historical false positive: CI dummy JWT placeholder
+29597c5ab313bf752688c804889863195e3a50f7:.github/workflows/ci.yml:generic-api-key:57
