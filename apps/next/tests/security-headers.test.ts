@@ -20,7 +20,7 @@ describe('next.config.js security headers', () => {
     }
   })
 
-  it('emits hardened baseline headers and Report-Only CSP by default', async () => {
+  it('emits hardened baseline headers, self camera/mic permissions for /live, and Report-Only CSP', async () => {
     delete process.env.SECURITY_CSP_REPORT_ONLY
     const config = loadHeadersConfig()
     const entries = await config.headers()
@@ -34,14 +34,15 @@ describe('next.config.js security headers', () => {
     expect(map.get('X-Content-Type-Options')).toBe('nosniff')
     expect(map.get('X-Frame-Options')).toBe('SAMEORIGIN')
     expect(map.get('Referrer-Policy')).toBe('strict-origin-when-cross-origin')
-    expect(map.get('Permissions-Policy')).toContain('camera=()')
+    expect(map.get('Permissions-Policy')).toContain('camera=(self)')
+    expect(map.get('Permissions-Policy')).toContain('microphone=(self)')
     expect(map.has('Content-Security-Policy-Report-Only')).toBe(true)
     expect(map.has('Content-Security-Policy')).toBe(false)
     expect(map.get('Content-Security-Policy-Report-Only')).toContain('https://*.sunshade.icu')
     expect(map.get('Content-Security-Policy-Report-Only')).toContain('https://*.r2.dev')
   })
 
-  it('promotes CSP to enforced header when SECURITY_CSP_REPORT_ONLY=false', async () => {
+  it('stays Report-Only even if SECURITY_CSP_REPORT_ONLY=false until nonce middleware is enabled', async () => {
     process.env.SECURITY_CSP_REPORT_ONLY = 'false'
     const config = loadHeadersConfig()
     const entries = await config.headers()
@@ -49,8 +50,8 @@ describe('next.config.js security headers', () => {
     const map = new Map<string, string>(
       globalEntry.headers.map((h: { key: string; value: string }) => [h.key, h.value])
     )
-    expect(map.has('Content-Security-Policy')).toBe(true)
-    expect(map.has('Content-Security-Policy-Report-Only')).toBe(false)
+    expect(map.has('Content-Security-Policy-Report-Only')).toBe(true)
+    expect(map.has('Content-Security-Policy')).toBe(false)
   })
 
   it('preserves no-referrer override on /reset-password routes', async () => {

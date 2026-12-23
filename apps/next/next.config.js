@@ -69,7 +69,13 @@ module.exports = {
     return createNextSecurityHeaders({
       environment: 'production',
       csp: cspDirectives,
-      cspReportOnly: process.env.SECURITY_CSP_REPORT_ONLY !== 'false',
+      // Keep Report-Only until per-request nonce middleware authorizes Next.js inline bootstrap scripts (TASK-SEC-CSP-ROLLOUT).
+      cspReportOnly: true,
+      permissionsPolicy: {
+        camera: ['self'],
+        microphone: ['self'],
+        geolocation: ['self'],
+      },
       hsts: true,
       additionalRoutes: [
         {
