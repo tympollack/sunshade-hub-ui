@@ -72,7 +72,7 @@ export interface UniversalProfileCardProps {
   isUploadingAvatar: boolean;
   copiedId: boolean;
   copiedWallet: boolean;
-  fileInputRef: React.RefObject<HTMLInputElement>;
+  fileInputRef: React.RefObject<HTMLInputElement | null>;
   onAvatarFileSelected: (file: File) => void;
   onToggleEdit: () => void;
   onCopyId: () => void;
