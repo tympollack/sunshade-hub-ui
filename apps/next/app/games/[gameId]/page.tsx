@@ -1,6 +1,6 @@
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import { verifyGuestToken, GUEST_COOKIE_NAME, getGuestLedger } from '../../../lib/auth/guestTokens';
+import { verifyGuestToken, GUEST_COOKIE_NAME } from '../../../lib/auth/guestTokens';
 import { createSSRClient } from '../../../utils/supabase/server';
 
 interface GameRouteParams {
@@ -20,8 +20,6 @@ export default async function SubAppGamePage({ params }: GameRouteParams) {
   if (!user && !guestSession) {
     redirect(`/claim/guest?redirectTo=/games/${gameId}`);
   }
-
-  const ledger = guestSession ? getGuestLedger(guestSession.sub) : null;
 
   return (
     <div

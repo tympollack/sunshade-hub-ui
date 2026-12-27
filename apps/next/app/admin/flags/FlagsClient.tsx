@@ -6,14 +6,12 @@ import { supabase } from '@digitalcanopy/supabase';
 import {
   ToggleLeft,
   ToggleRight,
-  Layers,
   Sparkles,
   LayoutDashboard,
   Cpu,
   Search,
   CheckCircle2,
   AlertCircle,
-  Plus,
 } from 'lucide-react';
 import { AtmosphericBadge } from '@digitalcanopy/ui';
 import type { HubFeatureFlag, FeatureFlagCategory } from '../../../lib/services/featureFlagsService';

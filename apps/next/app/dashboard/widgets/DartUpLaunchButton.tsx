@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Rocket } from 'lucide-react';
 import { supabase } from '@digitalcanopy/supabase';
 import { buildTokenRedirectUrl, isValidRedirectUrl } from '../../../lib/env';
@@ -17,6 +18,7 @@ export function DartUpLaunchButton({
   gameUrl: string;
   guestLaunchEnabled?: boolean;
 }) {
+  const router = useRouter();
   const [launching, setLaunching] = useState(false);
 
   async function handleLaunch() {
@@ -27,7 +29,7 @@ export function DartUpLaunchButton({
       if (error) console.error('[DartUpLaunch] getSession failed:', error.message);
 
       if (!data?.session && guestLaunchEnabled === false) {
-        window.location.assign(`/login?redirect=${encodeURIComponent(gameUrl)}`);
+        router.push(`/login?redirect=${encodeURIComponent(gameUrl)}`);
         return;
       }
 

@@ -25,8 +25,9 @@ vi.mock('@digitalcanopy/supabase', () => ({
 }));
 
 const mockRefresh = vi.fn();
+const mockPush = vi.fn();
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ refresh: mockRefresh, push: vi.fn() }),
+  useRouter: () => ({ refresh: mockRefresh, push: mockPush }),
 }));
 
 describe('FeatureFlagsService Core Logic', () => {
@@ -152,21 +153,14 @@ describe('FlagsClient Admin Gateway UI', () => {
 
 describe('Guest Launch Feature Flag Restriction', () => {
   it('redirects signed-out users to login when guest_launch is disabled on DartUpLaunchButton', async () => {
-    const originalLocation = window.location;
-    const assignMock = vi.fn();
-    delete (window as any).location;
-    (window as any).location = { ...originalLocation, assign: assignMock, href: '' };
-
     render(<DartUpLaunchButton gameUrl="https://dartup.sunshade.icu" guestLaunchEnabled={false} />);
     const launchBtn = screen.getByRole('button', { name: /Launch Dart Up!/i });
     fireEvent.click(launchBtn);
 
     await waitFor(() => {
-      expect(assignMock).toHaveBeenCalledWith(
+      expect(mockPush).toHaveBeenCalledWith(
         expect.stringContaining('/login?redirect=')
       );
     });
-
-    (window as any).location = originalLocation;
   });
 });

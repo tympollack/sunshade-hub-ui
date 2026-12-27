@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef } from 'react';
+import React, { useState, useCallback } from 'react';
 
 export type HubLayerMode = '2d' | 'transitioning' | '3d';
 
@@ -15,7 +15,7 @@ export interface Hub3DSceneModule {
 export function use3DMode() {
   const [mode, setMode] = useState<HubLayerMode>('2d');
   const [progress, setProgress] = useState(0); // 0-1, asset load progress for a loading UI
-  const loadedModuleRef = useRef<Hub3DSceneModule | null>(null);
+  const [loadedModule, setLoadedModule] = useState<Hub3DSceneModule | null>(null);
 
   const enter3D = useCallback(async () => {
     setMode('transitioning');
@@ -25,16 +25,16 @@ export function use3DMode() {
     // never gets pulled into the 2D-only bundle path for players who
     // stay in the lightweight utility hub.
     const mod = await import(/* webpackChunkName: "hub-3d-layer" */ '../three/Hub3DScene') as Hub3DSceneModule;
-    loadedModuleRef.current = mod;
+    setLoadedModule(mod);
 
     setProgress(1);
     setMode('3d');
   }, []);
 
   const exit3D = useCallback(() => {
-    loadedModuleRef.current = null; // release for GC
+    setLoadedModule(null); // release for GC
     setMode('2d');
   }, []);
 
-  return { mode, progress, enter3D, exit3D, Hub3DScene: loadedModuleRef.current as Hub3DSceneModule | null };
+  return { mode, progress, enter3D, exit3D, Hub3DScene: loadedModule };
 }

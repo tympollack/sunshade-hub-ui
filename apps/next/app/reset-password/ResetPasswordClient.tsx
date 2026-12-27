@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import Image from 'next/image';
+import React, { useCallback, useState, useEffect, useMemo, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { supabase } from '@digitalcanopy/supabase';
 import {
@@ -87,12 +88,16 @@ export default function ResetPasswordClient() {
 
   // Keep refs for countdown timer to avoid restarting on session update events
   const sessionDataRef = useRef<any>(null);
-  sessionDataRef.current = sessionData;
-
   const handshakeTargetUrlRef = useRef<string>(handshakeTargetUrl);
-  handshakeTargetUrlRef.current = handshakeTargetUrl;
-
   const recoveryFailedRef = useRef(false);
+
+  useEffect(() => {
+    sessionDataRef.current = sessionData;
+  }, [sessionData]);
+
+  useEffect(() => {
+    handshakeTargetUrlRef.current = handshakeTargetUrl;
+  }, [handshakeTargetUrl]);
 
   const searchParamsString = searchParams?.toString() ?? '';
 
@@ -277,7 +282,7 @@ export default function ResetPasswordClient() {
     };
   }, [searchParamsString]);
 
-  const performRedirect = (target: string, session?: any) => {
+  const performRedirect = useCallback((target: string, session?: any) => {
     const resolved = resolvePostAuthRedirectUrl(target, session);
     if (resolved.kind === 'internal') {
       router.replace(resolved.url);
@@ -285,7 +290,7 @@ export default function ResetPasswordClient() {
     }
 
     window.location.href = resolved.url;
-  };
+  }, [router]);
 
   // Handle automatic redirect on successful password update
   useEffect(() => {
@@ -303,7 +308,7 @@ export default function ResetPasswordClient() {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [isSuccess]);
+  }, [isSuccess, performRedirect]);
 
   // Password strength calculation
   const getPasswordStrength = (pwd: string) => {
@@ -401,7 +406,7 @@ export default function ResetPasswordClient() {
           background: 'radial-gradient(ellipse at top, #1c140e 0%, #111111 50%, #0a0a0a 100%)',
         }}
       >
-        <img src="/logo.png" alt="SunShade Systems" className="w-64 h-auto mb-6 object-contain" />
+        <Image src="/logo.png" alt="SunShade Systems" width={256} height={80} className="w-64 h-auto mb-6 object-contain" />
         <div className="flex items-center gap-2 text-xs font-mono text-orange-400 animate-pulse">
           <ShieldCheck className="w-4 h-4 text-orange-500 shrink-0" />
           <span>Validating recovery session...</span>
@@ -433,7 +438,7 @@ export default function ResetPasswordClient() {
         {/* Header Branding */}
         <div className="text-center space-y-3">
           <div className="flex justify-center mb-1">
-            <img src="/logo.png" alt="SunShade Systems" className="h-9 object-contain" />
+            <Image src="/logo.png" alt="SunShade Systems" width={115} height={36} className="h-9 object-contain" />
           </div>
 
           <div>

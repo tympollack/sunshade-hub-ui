@@ -2,7 +2,6 @@ import { describe, it, expect, vi } from 'vitest';
 import {
   verifyRedemptionEligibility,
   TOKEN_TERMINOLOGY,
-  IRS_1099_SAFETY_BUFFER_CENTS,
   hasAcceptedComplianceTerms,
 } from '../lib/services/complianceGateService';
 

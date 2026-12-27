@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { X, Play, Trophy, Crosshair, Star, ExternalLink, ShieldCheck, Sparkles, Gamepad2 } from 'lucide-react';
+import { X, Play, Trophy, Crosshair, Star, ShieldCheck, Gamepad2 } from 'lucide-react';
 import { isVotaryTarget } from '../../lib/env';
 
 interface GameDetailsDrawerProps {

@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import Image from 'next/image';
-import { Play, ExternalLink, Wifi, Sparkles, Shield, ArrowUpRight } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { Play, Wifi, ArrowUpRight } from 'lucide-react';
 import { AtmosphericBadge, GlassCard } from '@digitalcanopy/ui';
 import type { EcosystemApp, ReleaseTag } from '../../data/ecosystemApps';
 import { DEFAULT_BLUR_DATA_URL } from '../../data/ecosystemApps';
@@ -96,6 +97,7 @@ export function AppCard({
   priority = false,
   guestLaunchEnabled = true,
 }: AppCardProps) {
+  const router = useRouter();
   const [isLaunching, setIsLaunching] = useState(false);
   const badge = getAppReleaseBadge(app.releaseTag);
 
@@ -118,9 +120,7 @@ export function AppCard({
         if (!data?.session) {
           if (newTab) newTab.close();
           const loginTarget = `/login?redirect=${encodeURIComponent(targetBase)}`;
-          if (typeof window !== 'undefined') {
-            window.location.href = loginTarget;
-          }
+          router.push(loginTarget);
           return;
         }
       }
@@ -147,6 +147,8 @@ export function AppCard({
         onLaunch(app, finalUrl);
       } else if (newTab) {
         newTab.location.href = finalUrl;
+      } else if (finalUrl.startsWith('/')) {
+        router.push(finalUrl);
       } else if (typeof window !== 'undefined') {
         window.location.href = finalUrl;
       }
@@ -154,6 +156,8 @@ export function AppCard({
       console.error('Launch failed:', err);
       if (newTab) {
         newTab.location.href = app.launchRoute;
+      } else if (app.launchRoute.startsWith('/')) {
+        router.push(app.launchRoute);
       } else if (typeof window !== 'undefined') {
         window.location.href = app.launchRoute;
       }

@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
+import React, { useCallback, useEffect, useState } from 'react';
 import { supabase } from '@digitalcanopy/supabase';
 import {
   AppShell,
@@ -8,8 +9,6 @@ import {
   GlassCard,
   AtmosphericBadge,
   TokenBalanceBadge,
-  PrimaryButton,
-  Skeleton,
 } from '@digitalcanopy/ui';
 import { HeaderAvatarButton } from './components/UniversalProfileCard';
 import { HubAuthGate } from '../login/HubAuthGate';
@@ -22,11 +21,8 @@ import {
   Settings,
   Bell,
   Hexagon,
-  TrendingUp,
   Shield,
-  History,
   User,
-  Sparkles,
   Gamepad2,
 } from 'lucide-react';
 import { GameDetailsDrawer } from './GameDetailsDrawer';
@@ -48,7 +44,6 @@ import { isFeatureEnabled, filterVisibleLaunchpadApps } from '../../lib/services
 import { DashboardAchievements } from './components/DashboardAchievements';
 import { NodeStatusPill } from '../../components/header/NodeStatusPill';
 import {
-  SkeletonTable,
   GameLibraryCard,
   MobileNavItem,
   NavItem,
@@ -63,24 +58,6 @@ import type {
   AchievementBadge,
   HubNotification,
 } from './types';
-
-function getAppUrl(appId: string): string {
-  if (typeof window === 'undefined') return '#';
-  const hostname = window.location.hostname.toLowerCase();
-  const isStaging = hostname.includes('-stag') || hostname.includes('staging') || hostname.endsWith('.vercel.app');
-  const isLocal = hostname === 'localhost' || hostname === '127.0.0.1';
-
-  if (isLocal) return `http://localhost:3000`;
-
-  if (isStaging) {
-    if (appId === 'chess') return 'https://chess-stag.sunshade.icu';
-    if (appId === 'pukhuk') return 'https://pukhuk-stag.sunshade.icu';
-    if (appId === 'cozy') return 'https://cozy-stag.sunshade.icu';
-    return `https://${appId}-stag.sunshade.icu`;
-  }
-
-  return `https://${appId}.sunshade.icu`;
-}
 
 interface DashboardClientProps {
   profile: DashboardProfile | null;
@@ -133,6 +110,7 @@ export default function DashboardClient({
   const [userHubUnlocks, setUserHubUnlocks] = useState<Record<string, boolean>>(initialUserHubUnlocks);
   const [isLoading, setIsLoading] = useState(false);
   const [session, setSession] = useState<any>(null);
+  const sessionUserId = session?.user?.id;
   const [isSecurityDrawerOpen, setIsSecurityDrawerOpen] = useState(false);
   const [isBroadcastDrawerOpen, setIsBroadcastDrawerOpen] = useState(false);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
@@ -293,7 +271,7 @@ export default function DashboardClient({
         setIsBroadcastDrawerOpen(true);
       }
     }
-  }, []);
+  }, [isArcadeDeckEnabled]);
 
   const handleMarkAllNotificationsRead = () => {
     const allIds = new Set(notificationsList.map((n) => n.id));
@@ -332,8 +310,8 @@ export default function DashboardClient({
     }
   };
 
-  const loadData = async () => {
-    if (!session?.user?.id) return;
+  const loadData = useCallback(async () => {
+    if (!sessionUserId) return;
     setIsLoading(true);
     const [
       { data: chessData },
@@ -344,8 +322,8 @@ export default function DashboardClient({
     ] = await Promise.all([
       supabase.schema('chess').from('achievements').select('*'),
       supabase.from('hub_achievements').select('*'),
-      supabase.schema('chess').from('user_achievements').select('achievement_id').eq('user_id', session.user.id),
-      supabase.from('user_hub_achievements').select('achievement_id').eq('user_id', session.user.id),
+      supabase.schema('chess').from('user_achievements').select('achievement_id').eq('user_id', sessionUserId),
+      supabase.from('user_hub_achievements').select('achievement_id').eq('user_id', sessionUserId),
       supabase.from('hub_events').select('*').eq('is_active', true),
     ]);
 
@@ -381,11 +359,11 @@ export default function DashboardClient({
     setUserHubUnlocks(hubUnlocks);
 
     setIsLoading(false);
-  };
+  }, [sessionUserId]);
 
   useEffect(() => {
-    if (session) loadData();
-  }, [session]);
+    void loadData();
+  }, [loadData]);
 
   const toggleChessAchievement = async (achievementId: string, isUnlocked: boolean) => {
     if (!session?.user?.id) return;
@@ -447,8 +425,8 @@ export default function DashboardClient({
         inspectorClassName="border-l border-zinc-200 dark:border-zinc-800/60 bg-white/50 dark:bg-[#141414] w-96 p-4"
         headerLeft={
           <div className="flex items-center gap-3 md:hidden">
-            <img src="/logo-icon.png" alt="Icon" className="w-8 h-8 object-contain" />
-            <img src="/logo.png" alt="SunShade Systems" className="h-5 object-contain mt-1 hidden sm:block" />
+            <Image src="/logo-icon.png" alt="SunShade Systems icon" width={32} height={32} className="w-8 h-8 object-contain" />
+            <Image src="/logo.png" alt="SunShade Systems" width={64} height={20} className="h-5 object-contain mt-1 hidden sm:block" />
           </div>
         }
         headerRight={
@@ -499,8 +477,8 @@ export default function DashboardClient({
             <div className="flex flex-col h-full">
               <div className={`h-16 flex items-center ${collapsed ? 'justify-center px-2' : 'px-6'} border-b border-zinc-200 dark:border-zinc-800/60 transition-colors duration-200`}>
                 <div className="flex items-center">
-                  <img src="/logo-icon.png" alt="Icon" className={`w-8 h-8 object-contain ${collapsed ? '' : 'mr-3'}`} />
-                  {!collapsed && <img src="/logo.png" alt="SunShade Systems" className="h-5 object-contain mt-1" />}
+                  <Image src="/logo-icon.png" alt="SunShade Systems icon" width={32} height={32} className={`w-8 h-8 object-contain ${collapsed ? '' : 'mr-3'}`} />
+                  {!collapsed && <Image src="/logo.png" alt="SunShade Systems" width={64} height={20} className="h-5 object-contain mt-1" />}
                 </div>
               </div>
               <nav className="flex-1 py-6 px-3 space-y-1">

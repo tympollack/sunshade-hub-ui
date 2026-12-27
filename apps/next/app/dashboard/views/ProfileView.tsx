@@ -4,22 +4,14 @@ import React, { useState, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   Hexagon,
-  TrendingUp,
   Shield,
-  Wallet,
-  Copy,
   Check,
-  Edit3,
   Award,
   Swords,
   Gamepad2,
   Zap,
-  Clock,
   ChevronRight,
-  UserCheck,
   Flame,
-  Camera,
-  Loader2,
   Crown,
 } from 'lucide-react';
 import { UniversalProfileCard } from '../components/UniversalProfileCard';
@@ -58,7 +50,6 @@ export function ProfileView({
   userHubUnlocks = {},
   userChessUnlocks = {},
   gameStats = [],
-  gameLibrary = [],
   ledgerHistory = [],
   onNavigateTab,
   onProfileUpdate,

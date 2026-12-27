@@ -1,3 +1,4 @@
+import Image from 'next/image';
 import React, { Suspense } from 'react';
 import LaunchClient from './LaunchClient';
 
@@ -12,9 +13,11 @@ export default function LaunchPage() {
               'radial-gradient(ellipse at top, #1c140e 0%, #111111 50%, #0a0a0a 100%)',
           }}
         >
-          <img
+          <Image
             src="/logo.png"
             alt="SunShade Systems"
+            width={256}
+            height={80}
             className="w-64 h-auto mb-6 object-contain"
           />
           <div className="text-xs font-mono text-zinc-400 animate-pulse">

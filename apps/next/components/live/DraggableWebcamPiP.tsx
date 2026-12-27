@@ -92,13 +92,14 @@ export function DraggableWebcamPiP({
   );
 
   useEffect(() => {
+    const videoElement = videoRef.current;
     if (onAttachVideoElement) {
-      onAttachVideoElement(videoRef.current);
+      onAttachVideoElement(videoElement);
     }
     return () => {
       onAttachVideoElement?.(null);
-      if (videoRef.current) {
-        videoRef.current.srcObject = null;
+      if (videoElement) {
+        videoElement.srcObject = null;
       }
       void presenceProvider?.stop?.();
     };
