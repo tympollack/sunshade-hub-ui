@@ -6,13 +6,15 @@
     "packages/*"
   ],
   "devDependencies": {
-    "@types/react": "^18.2.21",
+    "@types/react": "^19.1.0",
     "eslint": "^8.21.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-native": "0.81.4",
     "turbo": "^2.4.4",
     "typescript": "^5.2.2"
   },
   "scripts": {
-    "native": "cd apps/expo && npm run android",
     "web": "cd apps/next && npm run dev",
     "lint": "node scripts/lint-filesize.mjs",
     "lint:filesize": "node scripts/lint-filesize.mjs",

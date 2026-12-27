@@ -252,5 +252,27 @@ describe('Redirect Validator & Votary Cross-Domain Handshake', () => {
         url: 'https://valerie-git-feat.vercel.app/auth/callback#access_token=acc-123&refresh_token=ref-456&next=%2Fpolls%2F1',
       });
     });
+
+    it('preserves only state and same-origin relative next on preview /auth/callback redirects', () => {
+      const previewCallback = resolvePostAuthRedirectUrl(
+        'https://hub-admin-gateway-e1cva2wnd-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid&next=%2Freleases',
+        session,
+        'https://hub-stag.sunshade.icu'
+      );
+      expect(previewCallback).toEqual({
+        kind: 'external',
+        url: 'https://hub-admin-gateway-e1cva2wnd-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid&next=%2Freleases#access_token=acc-123&refresh_token=ref-456',
+      });
+
+      const strippedCallback = resolvePostAuthRedirectUrl(
+        'https://sunshade-hub-git-preview-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid&redirectTo=https%3A%2F%2Fvotary.app&next=https%3A%2F%2Fevil.com&return_to=%2F%2Fevil.com',
+        session,
+        'https://hub-stag.sunshade.icu'
+      );
+      expect(strippedCallback).toEqual({
+        kind: 'external',
+        url: 'https://sunshade-hub-git-preview-sunshade-systems.vercel.app/auth/callback?state=csrf-uuid#access_token=acc-123&refresh_token=ref-456',
+      });
+    });
   });
 });

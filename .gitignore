@@ -74,8 +74,6 @@ web-build/
 
 **/*/.next
 
-apps/expo/ios
-apps/expo/android
 
 .turbo
 build/**
@@ -100,7 +98,6 @@ dist/
 # Application Brand & UI Asset Exemptions
 !public/favicon.ico
 !public/brand/**
-!apps/expo/assets/**
 !apps/next/public/**
 !apps/next/components/**/*.svg
 !apps/next/components/**/*.png

@@ -91,24 +91,6 @@ yarn
 # Next.js
 yarn web
 
-# Expo (after building a dev client via EAS)
-yarn native
-```
-
-## EAS builds
-
-```sh
-cd apps/expo
-
-# Development (APK / simulator)
-eas build --profile development --platform android
-eas build --profile development --platform ios
-
-# Internal preview
-eas build --profile preview --platform all
-
-# Production
-eas build --profile production --platform all
 ```
 
 ## Database migrations

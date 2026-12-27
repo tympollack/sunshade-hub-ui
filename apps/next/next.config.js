@@ -1,4 +1,12 @@
 const path = require('path')
+const { createNextSecurityHeaders } = require('@digitalcanopy/security/next')
+const { createSunshadeCspDirectives } = require('@digitalcanopy/security')
+
+const cspDirectives = createSunshadeCspDirectives({
+  environment: 'production',
+  additionalConnectSrc: ['https://*.sunshade.icu', 'wss://*.sunshade.icu'],
+  additionalImgSrc: ['https://*.sunshade.icu', 'https://*.r2.dev'],
+})
 /**
  * @type {import('next').NextConfig}
  */
@@ -35,8 +43,10 @@ const withTurpopack = {
  * @type {import('next').NextConfig}
  */
 module.exports = {
+  // Monorepo: trace from the repo root so the hoisted root package-lock.json is reachable.
+  outputFileTracingRoot: path.resolve(__dirname, '../..'),
   outputFileTracingIncludes: {
-    '/api/health': ['./package.json', '../../package-lock.json'],
+    '/api/health': ['./package.json', '../../package.json', '../../package-lock.json'],
   },
   transpilePackages: [
     'react-native',
@@ -56,35 +66,38 @@ module.exports = {
   reactStrictMode: false, // reanimated doesn't support this on web
 
   async headers() {
-    return [
-      {
-        source: '/(.*)',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'strict-origin-when-cross-origin',
-          },
-        ],
+    return createNextSecurityHeaders({
+      environment: 'production',
+      csp: cspDirectives,
+      // Keep Report-Only until per-request nonce middleware authorizes Next.js inline bootstrap scripts (TASK-SEC-CSP-ROLLOUT).
+      cspReportOnly: true,
+      permissionsPolicy: {
+        camera: ['self'],
+        microphone: ['self'],
+        geolocation: ['self'],
       },
-      {
-        source: '/reset-password',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'no-referrer',
-          },
-        ],
-      },
-      {
-        source: '/reset-password/:path*',
-        headers: [
-          {
-            key: 'Referrer-Policy',
-            value: 'no-referrer',
-          },
-        ],
-      },
-    ]
+      hsts: true,
+      additionalRoutes: [
+        {
+          source: '/reset-password',
+          headers: [
+            {
+              key: 'Referrer-Policy',
+              value: 'no-referrer',
+            },
+          ],
+        },
+        {
+          source: '/reset-password/:path*',
+          headers: [
+            {
+              key: 'Referrer-Policy',
+              value: 'no-referrer',
+            },
+          ],
+        },
+      ],
+    })
   },
 
   ...withTurpopack,
