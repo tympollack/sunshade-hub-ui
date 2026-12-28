@@ -3,6 +3,8 @@ import { fileURLToPath } from 'node:url'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
+import { react } from '@digitalcanopy/eslint-config/react'
+import { staged } from '@digitalcanopy/eslint-config/staged'
 import noHtmlLinkForPages from './eslint-rules/no-html-link-for-pages.mjs'
 
 const configDirectory = path.dirname(fileURLToPath(import.meta.url))
@@ -13,30 +15,27 @@ const hubPlugin = {
   },
 }
 
+// Ecosystem lint rollout consolidation (2026-12): the hand-rolled staged
+// pattern this repo pioneered is replaced by the shared staged export —
+// same severities, centrally evolved. What stays repo-local: the monorepo
+// next rootDir wiring, the hub no-html-link-for-pages plugin (scoped
+// because the stock rule can't see the monorepo pages dir), the
+// max-lines-per-function budget, and the per-file overrides.
+// Explicit react version: eslint-plugin-react 7.x crashes on eslint 10
+// during version detection — pinning bypasses it.
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  ...react,
+  staged,
   {
     settings: {
       next: {
         rootDir: nextAppRoot,
       },
+      react: { version: '19.2.0' },
     },
     rules: {
-      '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': [
-        'warn',
-        {
-          argsIgnorePattern: '^_',
-          varsIgnorePattern: '^_',
-          destructuredArrayIgnorePattern: '^_',
-          caughtErrorsIgnorePattern: '^_',
-        },
-      ],
-      'react-hooks/set-state-in-effect': 'warn',
-      'react-hooks/refs': 'warn',
-      'react-hooks/purity': 'warn',
-      'react-hooks/preserve-manual-memoization': 'warn',
       'max-lines-per-function': [
         'warn',
         {

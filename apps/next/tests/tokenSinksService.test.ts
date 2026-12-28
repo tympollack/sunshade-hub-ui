@@ -114,7 +114,7 @@ describe('TASK-HUB-ECOSYSTEM-TOKEN-SINKS: Native Utility Token Sinks', () => {
         executeUtilitySinkConversion({
           userId: 'u-1',
           sinkType: 'COMPUTE_CREDITS',
-          tokens: 1e400,
+          tokens: Infinity,
         })
       ).rejects.toThrow('Redemption token amount must be a finite positive integer.');
 
