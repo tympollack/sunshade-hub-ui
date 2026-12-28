@@ -260,7 +260,18 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
   // Expiry and custom action routing columns ship in a database migration that
   // may lag the Hub deployment during rollout. Retry with the baseline shape so
   // live broadcasts remain visible during migration rollout.
-  let effectiveBroadcastRows: any[] = broadcastRows ?? [];
+  interface BroadcastRow {
+    id: string;
+    title: string;
+    message: string;
+    category?: string | null;
+    is_active?: boolean;
+    created_at: string;
+    expires_at?: string | null;
+    action_url?: string | null;
+    action_label?: string | null;
+  }
+  let effectiveBroadcastRows: BroadcastRow[] = (broadcastRows ?? []) as BroadcastRow[];
   if (effectiveBroadcastRows.length === 0 && broadcastError) {
     const { data: legacyBroadcastRows } = await supabase
       .from('hub_broadcasts')
@@ -268,7 +279,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
       .eq('is_active', true)
       .order('created_at', { ascending: false })
       .limit(10);
-    effectiveBroadcastRows = legacyBroadcastRows ?? [];
+    effectiveBroadcastRows = (legacyBroadcastRows ?? []) as BroadcastRow[];
   }
 
   // 1. Live Ecosystem Broadcasts from Admin Gateway (Highest Priority)

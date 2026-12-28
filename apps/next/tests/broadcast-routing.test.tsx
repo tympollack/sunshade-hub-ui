@@ -11,7 +11,17 @@ import { NotificationsModal } from '../app/dashboard/components/NotificationsMod
 import type { HubNotification } from '../app/dashboard/types';
 
 vi.mock('next/link', () => ({
-  default: ({ href, onClick, className, children }: any) => (
+  default: ({
+    href,
+    onClick,
+    className,
+    children,
+  }: {
+    href: string;
+    onClick?: React.MouseEventHandler<HTMLAnchorElement>;
+    className?: string;
+    children?: React.ReactNode;
+  }) => (
     <a href={href} onClick={onClick} className={className}>
       {children}
     </a>
@@ -360,19 +370,34 @@ describe('getDashboardData broadcast routing integration', () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example-stag.supabase.co';
   });
 
+  interface QueryResult {
+    data: unknown;
+    error?: { code?: string; message?: string } | null;
+  }
+
+  interface MockChain {
+    select: ReturnType<typeof vi.fn>;
+    eq: ReturnType<typeof vi.fn>;
+    or: ReturnType<typeof vi.fn>;
+    order: ReturnType<typeof vi.fn>;
+    limit: ReturnType<typeof vi.fn>;
+    maybeSingle: ReturnType<typeof vi.fn>;
+    then: Promise<QueryResult>['then'];
+  }
+
   function buildSupabaseMock(
-    broadcastHandler: (meta: { cols: string; orFilters: string[] }) => Promise<{ data: any; error: any }>
+    broadcastHandler: (meta: { cols: string; orFilters: string[] }) => Promise<QueryResult>
   ) {
-    const makeChain = (result: { data: any; error?: any }) => {
-      const chain: any = {
+    const makeChain = (result: QueryResult): MockChain => {
+      const resolved = Promise.resolve({ data: result.data, error: result.error ?? null });
+      const chain: MockChain = {
         select: vi.fn(() => chain),
         eq: vi.fn(() => chain),
         or: vi.fn(() => chain),
         order: vi.fn(() => chain),
-        limit: vi.fn(() => Promise.resolve({ data: result.data, error: result.error ?? null })),
-        maybeSingle: vi.fn(() => Promise.resolve({ data: result.data, error: result.error ?? null })),
-        then: (resolve: any, reject: any) =>
-          Promise.resolve({ data: result.data, error: result.error ?? null }).then(resolve, reject),
+        limit: vi.fn(() => resolved),
+        maybeSingle: vi.fn(() => resolved),
+        then: resolved.then.bind(resolved),
       };
       return chain;
     };
@@ -390,7 +415,7 @@ describe('getDashboardData broadcast routing integration', () => {
         if (table === 'hub_broadcasts') {
           let selectedCols = '';
           const orFilters: string[] = [];
-          const chain: any = {
+          const chain: Pick<MockChain, 'select' | 'eq' | 'or' | 'order' | 'limit'> = {
             select: vi.fn((cols: string) => {
               selectedCols = cols;
               return chain;
