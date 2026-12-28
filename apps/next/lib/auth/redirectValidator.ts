@@ -195,6 +195,9 @@ function isSafeSameOriginRelativePath(raw: string | null, baseOrigin: string): b
     !trimmed.startsWith('/') ||
     trimmed.startsWith('//') ||
     trimmed.includes('\\') ||
+    // Intentional security control: control bytes in redirect targets are
+    // rejection criteria — the documented ecosystem sanitizer precedent.
+    // eslint-disable-next-line no-control-regex
     /[\u0000-\u001f\u007f]/.test(trimmed)
   ) {
     return false;

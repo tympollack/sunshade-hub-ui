@@ -32,6 +32,9 @@ jobs:
       - name: Lint file size guard
         run: npm run lint:filesize
 
+      - name: ESLint
+        run: npm run lint:eslint
+
       - name: Type-check
         run: npx tsc --noEmit
         working-directory: apps/next
