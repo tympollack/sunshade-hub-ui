@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Link from 'next/link';
 import {
   Bell,
   X,
@@ -13,6 +14,10 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { AtmosphericBadge, Modal } from '@digitalcanopy/ui';
+import {
+  resolveNotificationAction,
+  type DashboardDestination,
+} from '../broadcastRouting';
 import type { HubNotification } from '../types';
 
 interface NotificationsModalProps {
@@ -23,6 +28,7 @@ interface NotificationsModalProps {
   onMarkAllAsRead: () => void;
   onDismissNotification: (id: string) => void;
   onNavigateView?: (view: string) => void;
+  onNavigateDestination?: (destination: DashboardDestination) => void;
 }
 
 export function NotificationsModal({
@@ -33,6 +39,7 @@ export function NotificationsModal({
   onMarkAllAsRead,
   onDismissNotification,
   onNavigateView,
+  onNavigateDestination,
 }: NotificationsModalProps) {
   const [activeFilter, setActiveFilter] = useState<'all' | 'announcement' | 'reward' | 'node' | 'security'>('all');
 
@@ -240,19 +247,69 @@ export function NotificationsModal({
                       </p>
 
                       <div className="flex items-center justify-between pt-1">
-                        {notif.action_label && (
-                          <button
-                            onClick={() => {
-                              onClose();
-                              if (notif.category === 'announcement') onNavigateView?.('Game Library');
-                              else if (notif.category === 'node') onNavigateView?.('Edge Nodes');
-                              else if (notif.category === 'reward') onNavigateView?.('Profile');
-                            }}
-                            className="text-[11px] font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1"
-                          >
-                            {notif.action_label} <ChevronRight size={12} />
-                          </button>
-                        )}
+                        {notif.action_label && (() => {
+                          const action = resolveNotificationAction(notif);
+                          const actionClassName =
+                            'text-[11px] font-semibold text-orange-400 hover:text-orange-300 flex items-center gap-1';
+
+                          if (action.kind === 'relative') {
+                            return (
+                              <Link
+                                href={action.link}
+                                onClick={onClose}
+                                className={actionClassName}
+                              >
+                                {action.label} <ChevronRight size={12} />
+                              </Link>
+                            );
+                          }
+
+                          if (action.kind === 'external') {
+                            return (
+                              <a
+                                href={action.link}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                onClick={onClose}
+                                className={actionClassName}
+                              >
+                                {action.label} <ChevronRight size={12} />
+                              </a>
+                            );
+                          }
+
+                          if (action.kind === 'deep_link') {
+                            return (
+                              <a
+                                href={action.link}
+                                onClick={onClose}
+                                className={actionClassName}
+                              >
+                                {action.label} <ChevronRight size={12} />
+                              </a>
+                            );
+                          }
+
+                          return (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onClose();
+                                if (onNavigateDestination) {
+                                  onNavigateDestination({
+                                    view: action.view,
+                                    drawer: action.drawer,
+                                  });
+                                } else if (action.view) {
+                                  onNavigateView?.(action.view);
+                                }
+                              }}
+                              className={actionClassName}
+                            >
+                              {action.label} <ChevronRight size={12} />
+                            </button>
+                          );
+                        })()}
 
                         <button
                           onClick={() => onDismissNotification(notif.id)}

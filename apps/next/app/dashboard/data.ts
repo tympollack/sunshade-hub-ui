@@ -1,5 +1,6 @@
 import { createSSRClient } from '../../utils/supabase/server';
 import { normalizeFeatureFlags } from '../../lib/services/featureFlagsService';
+import { resolveBroadcastAction } from './broadcastRouting';
 import type {
   DashboardProfile,
   EdgeNode,
@@ -92,7 +93,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
     { data: chessAchRows },
     { data: userChessAchRows },
     { data: eventsRows },
-    { data: broadcastRows },
+    { data: broadcastRows, error: broadcastError },
     reelsData,
   ] = await Promise.all([
     supabase
@@ -152,8 +153,9 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
 
     supabase
       .from('hub_broadcasts')
-      .select('id, title, message, category, is_active, created_at')
+      .select('id, title, message, category, is_active, created_at, expires_at, action_url, action_label')
       .eq('is_active', true)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .order('created_at', { ascending: false })
       .limit(10),
 
@@ -255,18 +257,63 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
   // Build dynamic notifications from live broadcasts, ledger, nodes, and system events
   const notifications: HubNotification[] = [];
 
+  // Expiry and custom action routing columns ship in a database migration that
+  // may lag the Hub deployment during rollout. Retry with the baseline shape so
+  // live broadcasts remain visible during migration rollout.
+  interface BroadcastRow {
+    id: string;
+    title: string;
+    message: string;
+    category?: string | null;
+    is_active?: boolean;
+    created_at: string;
+    expires_at?: string | null;
+    action_url?: string | null;
+    action_label?: string | null;
+  }
+  let effectiveBroadcastRows: BroadcastRow[] = (broadcastRows ?? []) as BroadcastRow[];
+  if (effectiveBroadcastRows.length === 0 && broadcastError) {
+    const { data: legacyBroadcastRows } = await supabase
+      .from('hub_broadcasts')
+      .select('id, title, message, category, is_active, created_at')
+      .eq('is_active', true)
+      .order('created_at', { ascending: false })
+      .limit(10);
+    effectiveBroadcastRows = (legacyBroadcastRows ?? []) as BroadcastRow[];
+  }
+
   // 1. Live Ecosystem Broadcasts from Admin Gateway (Highest Priority)
-  (broadcastRows ?? []).forEach((b) => {
-    notifications.push({
-      id: `broadcast-${b.id}`,
-      category: b.category?.toLowerCase() === 'maintenance' ? 'node' : 'announcement',
-      title: b.title,
-      message: b.message,
-      created_at: b.created_at,
-      link: '#',
-      action_label: b.category?.toLowerCase() === 'maintenance' ? 'System Status' : 'Ecosystem Notice',
+  const nowMs = Date.now();
+  effectiveBroadcastRows
+    .filter((b) => {
+      if (b.is_active === false) return false;
+      if (b.expires_at) {
+        const expiresAtMs = Date.parse(b.expires_at);
+        if (Number.isFinite(expiresAtMs) && expiresAtMs <= nowMs) return false;
+      }
+      return true;
+    })
+    .forEach((b) => {
+      const action = resolveBroadcastAction({
+        id: b.id,
+        category: b.category,
+        action_url: b.action_url,
+        action_label: b.action_label,
+      });
+
+      notifications.push({
+        id: `broadcast-${b.id}`,
+        category: b.category?.toLowerCase() === 'maintenance' ? 'node' : 'announcement',
+        title: b.title,
+        message: b.message,
+        created_at: b.created_at,
+        link: action.link,
+        action_label: action.label,
+        action_kind: action.kind,
+        ...(action.view ? { action_view: action.view } : {}),
+        ...(action.drawer ? { action_drawer: action.drawer } : {}),
+      });
     });
-  });
 
   // 2. Welcome announcement fallback (if no live broadcasts exist)
   if (notifications.length === 0) {
