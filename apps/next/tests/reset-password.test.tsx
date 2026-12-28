@@ -13,7 +13,6 @@ vi.mock('next/navigation', () => ({
   useSearchParams: () => mockSearchParams || new URLSearchParams(window.location.search),
 }));
 
-let mockSession: any = null;
 const mockVerifyOtp = vi.fn();
 const mockExchangeCode = vi.fn();
 const mockGetSession = vi.fn();
@@ -43,7 +42,6 @@ describe('ResetPasswordClient Session Recovery & OTP Handling', () => {
 
   beforeEach(() => {
     mockSearchParams = null;
-    mockSession = null;
     mockVerifyOtp.mockReset();
     mockExchangeCode.mockReset();
     mockGetSession.mockReset();

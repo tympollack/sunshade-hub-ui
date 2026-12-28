@@ -49,6 +49,8 @@ export const PLATFORMS: Record<SocialPlatform, PlatformConfig> = {
   },
 };
 
+const platformKeys: SocialPlatform[] = ['bluesky', 'x', 'linkedin', 'meta'];
+
 export interface PlatformOverride {
   text: string;
   linkUrl?: string;
@@ -90,8 +92,6 @@ export function BroadcastPreviewDrawer({
   onBroadcastImmediately,
   isSubmitting = false,
 }: BroadcastPreviewDrawerProps) {
-  const platformKeys: SocialPlatform[] = ['bluesky', 'x', 'linkedin', 'meta'];
-
   const [activePlatform, setActivePlatform] = useState<SocialPlatform>('bluesky');
   const [scheduledAt, setScheduledAt] = useState<string>(post?.scheduledAt ?? '');
   const [overrides, setOverrides] = useState<Record<SocialPlatform, PlatformOverride>>(() => {

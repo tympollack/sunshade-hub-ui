@@ -4,18 +4,11 @@ import React, { useState } from 'react';
 import { AtmosphericBadge, Modal } from '@digitalcanopy/ui';
 import {
   Server,
-  Cpu,
-  Wifi,
-  Activity,
   Plus,
   Terminal,
   RefreshCw,
-  CheckCircle,
-  AlertTriangle,
   Copy,
   Check,
-  Shield,
-  Zap,
 } from 'lucide-react';
 import type { EdgeNode } from '../types';
 
@@ -24,7 +17,7 @@ interface EdgeNodesViewProps {
   session: any;
 }
 
-export function EdgeNodesView({ edgeNodes, session }: EdgeNodesViewProps) {
+export function EdgeNodesView({ edgeNodes }: EdgeNodesViewProps) {
   const [showPairModal, setShowPairModal] = useState(false);
   const [copiedToken, setCopiedToken] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);

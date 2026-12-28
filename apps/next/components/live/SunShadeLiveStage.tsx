@@ -77,12 +77,9 @@ export function SunShadeLiveStage({
   const [simulcastShortUrl, setSimulcastShortUrl] = useState<string>(context.canonicalUrl);
   const [webcamActive, setWebcamActive] = useState(false);
 
-  const stageCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const pipVideoRef = useRef<HTMLVideoElement | null>(null);
-  const presenceRef = useRef<WebRTCPiPPresenceTrack | null>(null);
-  if (!presenceRef.current) {
-    presenceRef.current = new WebRTCPiPPresenceTrack();
-  }
+  const [stageCanvas, setStageCanvas] = useState<HTMLCanvasElement | null>(null);
+  const [pipVideoElement, setPipVideoElement] = useState<HTMLVideoElement | null>(null);
+  const [presence] = useState(() => new WebRTCPiPPresenceTrack());
 
   useEffect(() => {
     supabase?.auth?.getSession?.().then(({ data }) => {
@@ -95,7 +92,10 @@ export function SunShadeLiveStage({
     return context.vodReels.find((r) => r.id === selectedVodId) ?? context.vodReels[0] ?? null;
   }, [context.vodReels, selectedVodId]);
 
-  const effectiveFrames = remoteFrames ?? activeVod?.telemetryFrames ?? [];
+  const effectiveFrames = useMemo(
+    () => remoteFrames ?? activeVod?.telemetryFrames ?? [],
+    [remoteFrames, activeVod]
+  );
   const syncRef = useRef<ReactionTimelineSynchronizer | null>(null);
   const initialSeekAppliedRef = useRef(false);
 
@@ -109,7 +109,7 @@ export function SunShadeLiveStage({
     const synchronizer = new ReactionTimelineSynchronizer({
       frames: effectiveFrames,
       timelinePlan: activeVod?.timelinePlan,
-      presenceProvider: presenceRef.current ?? undefined,
+      presenceProvider: presence,
       defaultPlaybackRate: 1,
     });
     if (!initialSeekAppliedRef.current && typeof initialPlayheadMs === 'number' && initialPlayheadMs > 0) {
@@ -119,7 +119,7 @@ export function SunShadeLiveStage({
     syncRef.current = synchronizer;
     setSyncState(synchronizer.getState());
     return synchronizer.subscribe((next) => setSyncState(next));
-  }, [activeVod, effectiveFrames, remoteFrames, initialPlayheadMs]);
+  }, [activeVod, effectiveFrames, remoteFrames, initialPlayheadMs, presence]);
 
   const applyHudTrigger = useCallback((trigger: LiveHudTriggerEvent) => {
     setActiveHudBanner(trigger.message);
@@ -154,7 +154,7 @@ export function SunShadeLiveStage({
     creatorSlug: context.creatorSlug,
     hostOwnerId: context.profile?.id ?? null,
     viewerId: context.viewerUserId || 'guest-viewer',
-    synchronizer: syncRef.current,
+    synchronizerRef: syncRef,
     isHost: isLiveStudioActive && canHostBroadcast,
     followHostSync,
     onRemoteTelemetryFrames: useCallback((frames: TelemetryFrame[]) => setRemoteFrames(frames), []),
@@ -163,7 +163,10 @@ export function SunShadeLiveStage({
     onRemoteHudTrigger: applyHudTrigger,
     onHostSyncRequested: handleHostSyncRequested,
   });
-  realtimeRef.current = realtime;
+
+  useEffect(() => {
+    realtimeRef.current = realtime;
+  }, [realtime]);
 
   useEffect(() => {
     if (!syncState?.isPlaying) return;
@@ -177,15 +180,14 @@ export function SunShadeLiveStage({
     captureCanvas.width = 160;
     captureCanvas.height = 160;
     const interval = setInterval(() => {
-      const video = pipVideoRef.current;
-      if (!video || video.readyState < 2) return;
+      if (!pipVideoElement || pipVideoElement.readyState < 2) return;
       const ctx = captureCanvas.getContext('2d');
       if (!ctx) return;
-      ctx.drawImage(video, 0, 0, 160, 160);
+      ctx.drawImage(pipVideoElement, 0, 0, 160, 160);
       realtimeRef.current?.broadcastPipFrame(captureCanvas.toDataURL('image/jpeg', 0.6));
     }, 500);
     return () => clearInterval(interval);
-  }, [isLiveStudioActive, canHostBroadcast, webcamActive]);
+  }, [isLiveStudioActive, canHostBroadcast, webcamActive, pipVideoElement]);
 
   const handleTogglePlay = () => {
     if (!syncRef.current || !syncState) return;
@@ -211,9 +213,9 @@ export function SunShadeLiveStage({
   };
 
   const handleAttachVideo = useCallback((el: HTMLVideoElement | null) => {
-    pipVideoRef.current = el;
-    presenceRef.current?.attachPlaybackElement(el ?? undefined);
-  }, []);
+    setPipVideoElement(el);
+    presence.attachPlaybackElement(el ?? undefined);
+  }, [presence]);
 
   const handleToggleLiveStudio = () => {
     if (!canHostBroadcast) return;
@@ -314,13 +316,11 @@ export function SunShadeLiveStage({
                 isLiveActive={isLiveStudioActive}
                 activeHudBanner={activeHudBanner}
                 activeDropEffect={activeDropEffect}
-                onCanvasReady={(el) => {
-                  stageCanvasRef.current = el;
-                }}
+                onCanvasReady={setStageCanvas}
               />
               <DraggableWebcamPiP
                 creatorName={creatorName}
-                presenceProvider={presenceRef.current}
+                presenceProvider={presence}
                 layout={pipLayout}
                 remoteFrameDataUrl={remotePipFrameUrl}
                 canControlCamera={canHostBroadcast}
@@ -462,8 +462,8 @@ export function SunShadeLiveStage({
               score={syncState?.interpolatedScore ?? 0}
               telemetryFrames={effectiveFrames}
               timelinePlan={activeVod?.timelinePlan}
-              sourceCanvas={stageCanvasRef.current}
-              sourceVideo={pipVideoRef.current}
+              sourceCanvas={stageCanvas}
+              sourceVideo={pipVideoElement}
             />
             {extraRightPanels}
             <div className="rounded-2xl border border-zinc-800 bg-zinc-900/60 p-4">

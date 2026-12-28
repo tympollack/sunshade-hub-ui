@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useEffect, useState } from 'react';
 import { supabase } from '@digitalcanopy/supabase';
 import { HubLoginForm } from './HubLoginForm';
@@ -52,7 +53,7 @@ export function HubAuthGate({ children }: { children: React.ReactNode }) {
   if (loading) {
     return (
       <div className="min-h-screen w-full flex flex-col items-center justify-center p-4 bg-[#111111] text-stone-100 font-sans">
-        <img src="/logo.png" alt="SunShade Systems" className="w-64 h-auto mb-6 object-contain" />
+        <Image src="/logo.png" alt="SunShade Systems" width={256} height={80} className="w-64 h-auto mb-6 object-contain" />
         <p className="text-xs font-mono text-zinc-300">Initializing Secure Session...</p>
       </div>
     );
@@ -68,7 +69,7 @@ export function HubAuthGate({ children }: { children: React.ReactNode }) {
       >
         <div className="w-full max-w-md p-6 sm:p-8 rounded-3xl bg-zinc-900/90 backdrop-blur-xl border border-orange-500/30 shadow-2xl space-y-5">
           <div className="flex justify-center">
-            <img src="/logo.png" alt="SunShade Systems" className="h-9 object-contain" />
+            <Image src="/logo.png" alt="SunShade Systems" width={115} height={36} className="h-9 object-contain" />
           </div>
           <h1 className="text-xl font-extrabold text-center text-stone-100">
             Sign In to SunShade Hub

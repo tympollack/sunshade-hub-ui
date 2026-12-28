@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { RefObject } from 'react';
 import { supabase } from '@digitalcanopy/supabase';
 import {
   base64UrlToTelemetryBytes,
@@ -136,7 +137,7 @@ export interface UseLiveReactionSyncOptions {
   creatorSlug: string;
   hostOwnerId?: string | null;
   viewerId: string;
-  synchronizer: ReactionTimelineSynchronizer | null;
+  synchronizerRef: RefObject<ReactionTimelineSynchronizer | null>;
   isHost: boolean;
   followHostSync?: boolean;
   onRemoteTelemetryFrames?: (frames: TelemetryFrame[], matchId: string) => void;
@@ -150,7 +151,7 @@ export function useLiveReactionSync({
   creatorSlug,
   hostOwnerId,
   viewerId,
-  synchronizer,
+  synchronizerRef,
   isHost,
   followHostSync = true,
   onRemoteTelemetryFrames,
@@ -166,14 +167,9 @@ export function useLiveReactionSync({
   const [codecStats, setCodecStats] = useState<TelemetryCodecStats | null>(null);
 
   const channelRef = useRef<any>(null);
-  const syncRef = useRef<ReactionTimelineSynchronizer | null>(synchronizer);
   const followHostRef = useRef(followHostSync);
   const isHostRef = useRef(isHost);
   const hostOwnerIdRef = useRef(hostOwnerId?.trim().toLowerCase() ?? null);
-
-  useEffect(() => {
-    syncRef.current = synchronizer;
-  }, [synchronizer]);
 
   useEffect(() => {
     followHostRef.current = followHostSync;
@@ -204,7 +200,7 @@ export function useLiveReactionSync({
       .on('broadcast', { event: 'playhead_sync' }, ({ payload }: { payload: LivePlayheadBroadcastPayload }) => {
         if (!payload || isHostRef.current || !followHostRef.current) return;
         if (!isAuthorizedHostPayload(payload.hostUserId)) return;
-        const activeSync = syncRef.current;
+        const activeSync = synchronizerRef.current;
         if (!activeSync) return;
 
         const current = activeSync.getState();
@@ -322,6 +318,7 @@ export function useLiveReactionSync({
   }, [
     creatorSlug,
     viewerId,
+    synchronizerRef,
     onRemoteHudTrigger,
     onRemotePipLayout,
     onRemotePipFrame,

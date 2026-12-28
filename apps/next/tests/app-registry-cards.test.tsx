@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React, { act } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ECOSYSTEM_APPS } from '../data/ecosystemApps';
-import { AppCard, AppRegistryGrid, resolveLaunchUrl, sharesSunShadeCookieDomain } from '../components/launchpad/AppCard';
+import { AppCard, AppRegistryGrid, sharesSunShadeCookieDomain } from '../components/launchpad/AppCard';
 
 let mockSession: any = {
   access_token: 'test_access_token_123',
@@ -15,6 +15,10 @@ vi.mock('@digitalcanopy/supabase', () => ({
       getSession: vi.fn(() => Promise.resolve({ data: { session: mockSession } })),
     },
   },
+}));
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
 }));
 
 describe('Dynamic App Registry & AppCard Showcase', () => {

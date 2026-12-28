@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
@@ -33,7 +34,6 @@ export default function VerifyClient() {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [isVerifying, setIsVerifying] = useState(false);
   const [displayName, setDisplayName] = useState('');
-  const [verificationComplete, setVerificationComplete] = useState(false);
   const [session, setSession] = useState<any>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [verificationProof, setVerificationProof] = useState<{
@@ -212,7 +212,6 @@ export default function VerifyClient() {
         setSession(refreshed.session);
       }
 
-      setVerificationComplete(true);
       setStep(3);
     } catch (err: any) {
       setErrorMsg(err?.message || 'Failed to persist citizen profile.');
@@ -263,7 +262,7 @@ export default function VerifyClient() {
         {/* Header */}
         <div className="text-center space-y-2">
           <div className="flex justify-center mb-1">
-            <img src="/logo.png" alt="SunShade Systems" className="h-9 object-contain" />
+            <Image src="/logo.png" alt="SunShade Systems" width={115} height={36} className="h-9 object-contain" />
           </div>
 
           <div className="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold font-mono tracking-wider text-orange-400 bg-orange-950/40 border border-orange-500/30 uppercase">

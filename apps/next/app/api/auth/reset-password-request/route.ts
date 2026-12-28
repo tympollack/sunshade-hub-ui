@@ -1,44 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createServiceClient } from '../../../../lib/supabase-server';
 import { sendPasswordResetEmail } from '../../../../lib/email-service';
-import { getHubBaseUrl, isTrustedRedirectHost } from '../../../../lib/env';
+import { getHubBaseUrl } from '../../../../lib/env';
 
 const EMAIL_REGEX = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
-
-function getSafeRedirectUrl(req: NextRequest, customRedirectUrl?: unknown): string {
-  if (typeof customRedirectUrl === 'string') {
-    const cleanUrl = customRedirectUrl.trim();
-    if (cleanUrl.startsWith('/')) {
-      const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
-      const proto =
-        req.headers.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
-      const baseUrl = host && !host.includes('localhost') ? `${proto}://${host}` : getHubBaseUrl(host);
-      return `${baseUrl}${cleanUrl}`;
-    }
-
-    try {
-      const parsed = new URL(cleanUrl);
-      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
-        if (isTrustedRedirectHost(parsed.hostname)) {
-          return parsed.toString();
-        }
-      }
-    } catch {
-      // Ignore URL parse error and fall back
-    }
-  }
-
-  const host = req.headers.get('x-forwarded-host') || req.headers.get('host') || '';
-  const proto =
-    req.headers.get('x-forwarded-proto') || (host.includes('localhost') ? 'http' : 'https');
-
-  if (host && !host.includes('localhost')) {
-    return `${proto}://${host}/dashboard`;
-  }
-
-  const baseUrl = getHubBaseUrl(host);
-  return `${baseUrl}/dashboard`;
-}
 
 function getAppNameFromUrl(url?: string | null): string | null {
   if (!url || typeof url !== 'string') return null;

@@ -12,7 +12,7 @@ export default function AdminTelemetryPage() {
     <div className="p-8 max-w-6xl mx-auto">
       <div className="mb-8 border-b border-zinc-800 pb-6">
         <h1 className="text-2xl font-bold text-white mb-2">Ecosystem Telemetry</h1>
-        <p className="text-sm text-zinc-400">Bird's-eye view of network health, game engagement, and token velocity.</p>
+        <p className="text-sm text-zinc-400">Bird&apos;s-eye view of network health, game engagement, and token velocity.</p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

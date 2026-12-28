@@ -1,6 +1,7 @@
 import { cookies } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
-import { verifyGuestToken, GUEST_COOKIE_NAME, getGuestLedger } from '../../../lib/auth/guestTokens';
+import { verifyGuestToken, GUEST_COOKIE_NAME } from '../../../lib/auth/guestTokens';
 import { createSSRClient } from '../../../utils/supabase/server';
 
 interface GameRouteParams {
@@ -20,8 +21,6 @@ export default async function SubAppGamePage({ params }: GameRouteParams) {
   if (!user && !guestSession) {
     redirect(`/claim/guest?redirectTo=/games/${gameId}`);
   }
-
-  const ledger = guestSession ? getGuestLedger(guestSession.sub) : null;
 
   return (
     <div
@@ -66,12 +65,12 @@ export default async function SubAppGamePage({ params }: GameRouteParams) {
         )}
 
         <div className="pt-2">
-          <a
+          <Link
             href="/dashboard"
             className="inline-block w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-orange-600 hover:bg-orange-500 transition-colors"
           >
             Return to Hub Dashboard
-          </a>
+          </Link>
         </div>
       </div>
     </div>
