@@ -1,4 +1,5 @@
 import { cookies } from 'next/headers';
+import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { verifyGuestToken, GUEST_COOKIE_NAME } from '../../../lib/auth/guestTokens';
 import { createSSRClient } from '../../../utils/supabase/server';
@@ -64,12 +65,12 @@ export default async function SubAppGamePage({ params }: GameRouteParams) {
         )}
 
         <div className="pt-2">
-          <a
+          <Link
             href="/dashboard"
             className="inline-block w-full py-2.5 px-4 rounded-xl text-xs font-bold text-white bg-orange-600 hover:bg-orange-500 transition-colors"
           >
             Return to Hub Dashboard
-          </a>
+          </Link>
         </div>
       </div>
     </div>

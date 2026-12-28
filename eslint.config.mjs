@@ -1,11 +1,27 @@
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { defineConfig, globalIgnores } from 'eslint/config'
 import nextVitals from 'eslint-config-next/core-web-vitals'
 import nextTs from 'eslint-config-next/typescript'
+import noHtmlLinkForPages from './eslint-rules/no-html-link-for-pages.mjs'
+
+const configDirectory = path.dirname(fileURLToPath(import.meta.url))
+const nextAppRoot = path.join(configDirectory, 'apps', 'next')
+const hubPlugin = {
+  rules: {
+    'no-html-link-for-pages': noHtmlLinkForPages,
+  },
+}
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
   {
+    settings: {
+      next: {
+        rootDir: nextAppRoot,
+      },
+    },
     rules: {
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': [
@@ -30,6 +46,16 @@ const eslintConfig = defineConfig([
           IIFEs: true,
         },
       ],
+    },
+  },
+  {
+    files: ['apps/next/**/*.{js,jsx,ts,tsx}'],
+    plugins: {
+      hub: hubPlugin,
+    },
+    rules: {
+      '@next/next/no-html-link-for-pages': 'off',
+      'hub/no-html-link-for-pages': 'error',
     },
   },
   {
