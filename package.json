@@ -10,7 +10,7 @@
     "eslint": "^10.17.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "react-native": "0.81.4",
+    "react-native": "0.89.1",
     "turbo": "^2.4.4",
     "typescript": "^5.2.2",
     "@digitalcanopy/eslint-config": "^0.2.0"
