@@ -132,6 +132,8 @@ export interface HubNotification {
   is_read?: boolean;
   link?: string;
   action_label?: string;
+  action_kind?: 'view' | 'relative' | 'external' | 'deep_link';
+  action_view?: string;
 }
 
 export interface DashboardData {
