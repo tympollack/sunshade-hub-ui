@@ -155,6 +155,7 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
       .from('hub_broadcasts')
       .select('id, title, message, category, is_active, created_at, expires_at, action_url, action_label')
       .eq('is_active', true)
+      .or(`expires_at.is.null,expires_at.gt.${new Date().toISOString()}`)
       .order('created_at', { ascending: false })
       .limit(10),
 
@@ -298,7 +299,8 @@ export async function getDashboardData(): Promise<DashboardData & { userId: stri
         link: action.link,
         action_label: action.label,
         action_kind: action.kind,
-        action_view: action.view,
+        ...(action.view ? { action_view: action.view } : {}),
+        ...(action.drawer ? { action_drawer: action.drawer } : {}),
       });
     });
 

@@ -49,6 +49,11 @@ import {
   NavItem,
   MetricCard,
 } from './components/DashboardUiPrimitives';
+import {
+  parseDashboardDestination,
+  resolveEnabledDashboardView,
+  type DashboardDestination,
+} from './broadcastRouting';
 import type {
   DashboardProfile,
   EdgeNode,
@@ -242,36 +247,34 @@ export default function DashboardClient({
     setCurrentProfile(profile);
   }, [profile]);
 
+  const applyDashboardDestination = useCallback(
+    (destination: DashboardDestination) => {
+      if (destination.view) {
+        const enabledView = resolveEnabledDashboardView(destination.view, isArcadeDeckEnabled);
+        if (enabledView) {
+          setActiveView(enabledView);
+        }
+      }
+      if (destination.drawer === 'security') {
+        setIsSecurityDrawerOpen(true);
+      } else if (destination.drawer === 'broadcast') {
+        setIsBroadcastDrawerOpen(true);
+      }
+    },
+    [isArcadeDeckEnabled]
+  );
+
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       setSession(session);
     });
 
     if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const viewParam = params.get('view') || params.get('tab');
-      if (viewParam) {
-        const views = [
-          'Overview',
-          ...(isArcadeDeckEnabled ? ['Arcade Deck'] : []),
-          'Game Library',
-          'Medical Vault',
-          'Edge Nodes',
-          'Profile',
-          'Settings',
-        ];
-        const normalizedParam = viewParam.toLowerCase() === 'arcade' ? 'arcade deck' : viewParam.toLowerCase();
-        const matched = views.find((v) => v.toLowerCase() === normalizedParam);
-        if (matched) setActiveView(matched);
-      }
-      if (params.get('drawer') === 'security') {
-        setIsSecurityDrawerOpen(true);
-      }
-      if (params.get('drawer') === 'broadcast' || params.get('drawer') === 'syndication') {
-        setIsBroadcastDrawerOpen(true);
-      }
+      applyDashboardDestination(
+        parseDashboardDestination(window.location.search, isArcadeDeckEnabled)
+      );
     }
-  }, [isArcadeDeckEnabled]);
+  }, [applyDashboardDestination, isArcadeDeckEnabled]);
 
   const handleMarkAllNotificationsRead = () => {
     const allIds = new Set(notificationsList.map((n) => n.id));
@@ -797,7 +800,8 @@ export default function DashboardClient({
           readIds={readNotificationIds}
           onMarkAllAsRead={handleMarkAllNotificationsRead}
           onDismissNotification={handleDismissNotification}
-          onNavigateView={(v) => setActiveView(v)}
+          onNavigateView={(v) => applyDashboardDestination({ view: v })}
+          onNavigateDestination={applyDashboardDestination}
         />
 
         {/* Deliberation Security Architecture Drawer */}

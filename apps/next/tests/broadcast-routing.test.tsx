@@ -2,7 +2,9 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import {
+  parseDashboardDestination,
   resolveBroadcastAction,
+  resolveEnabledDashboardView,
   resolveNotificationAction,
 } from '../app/dashboard/broadcastRouting';
 import { NotificationsModal } from '../app/dashboard/components/NotificationsModal';
@@ -43,7 +45,7 @@ describe('resolveBroadcastAction', () => {
       })
     ).toEqual({
       kind: 'view',
-      link: '/dashboard?view=Profile',
+      link: '/dashboard?tab=profile',
       label: 'Ecosystem Notice',
       view: 'Profile',
     });
@@ -164,6 +166,68 @@ describe('resolveBroadcastAction', () => {
       view: 'Game Library',
     });
   });
+
+  it('ignores inherited prototype keys and respects Arcade Deck feature flag', () => {
+    for (const key of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+      const resolved = resolveBroadcastAction({
+        category: 'General',
+        action_url: `/dashboard?view=${key}`,
+      });
+      expect(typeof resolved.view).not.toBe('function');
+      expect(resolved.view).toBeUndefined();
+      expect(resolveEnabledDashboardView(key, true)).toBeNull();
+    }
+
+    const notifResolved = resolveNotificationAction({
+      id: 'proto-1',
+      category: 'announcement',
+      title: 'Test',
+      message: 'Body',
+      created_at: '2026-12-28T00:00:00Z',
+      action_kind: 'view',
+      action_view: 'constructor',
+      action_label: 'Open',
+    });
+    expect(notifResolved.view).toBe('Game Library');
+
+    expect(parseDashboardDestination('?view=arcade', false)).toEqual({});
+    expect(parseDashboardDestination('?view=arcade', true)).toEqual({ view: 'Arcade Deck' });
+    expect(resolveEnabledDashboardView('Arcade Deck', false)).toBeNull();
+    expect(resolveEnabledDashboardView('Arcade Deck', true)).toBe('Arcade Deck');
+  });
+
+  it('preserves supported drawer params on dashboard broadcast links', () => {
+    expect(
+      resolveBroadcastAction({
+        category: 'General',
+        action_url: '/dashboard?view=Settings&drawer=security',
+        action_label: 'Open Security Settings',
+      })
+    ).toEqual({
+      kind: 'view',
+      link: '/dashboard?view=Settings&drawer=security',
+      label: 'Open Security Settings',
+      view: 'Settings',
+      drawer: 'security',
+    });
+
+    expect(
+      resolveBroadcastAction({
+        category: 'General',
+        action_url: '?drawer=syndication',
+      })
+    ).toEqual({
+      kind: 'view',
+      link: '/dashboard?drawer=syndication',
+      label: 'Ecosystem Notice',
+      drawer: 'broadcast',
+    });
+
+    expect(parseDashboardDestination('?view=Settings&drawer=security', false)).toEqual({
+      view: 'Settings',
+      drawer: 'security',
+    });
+  });
 });
 
 describe('resolveNotificationAction & NotificationsModal routing', () => {
@@ -231,26 +295,47 @@ describe('resolveNotificationAction & NotificationsModal routing', () => {
     });
   });
 
-  it('routes view buttons, relative links, external links, and deep-links properly', () => {
+  it('routes view buttons, drawer destinations, relative links, external links, and deep-links properly', () => {
     const onClose = vi.fn();
     const onNavigateView = vi.fn();
+    const onNavigateDestination = vi.fn();
 
     render(
       <NotificationsModal
         isOpen={true}
         onClose={onClose}
-        notifications={notifications}
+        notifications={[
+          ...notifications,
+          {
+            id: 'broadcast-security-drawer',
+            category: 'announcement',
+            title: 'Review 2FA',
+            message: 'Open security drawer.',
+            created_at: '2026-12-28T00:00:00Z',
+            link: '/dashboard?view=Settings&drawer=security',
+            action_label: 'Open Security Settings',
+            action_kind: 'view',
+            action_view: 'Settings',
+            action_drawer: 'security',
+          },
+        ]}
         readIds={new Set()}
         onMarkAllAsRead={vi.fn()}
         onDismissNotification={vi.fn()}
         onNavigateView={onNavigateView}
+        onNavigateDestination={onNavigateDestination}
       />
     );
 
     // Custom view button overrides announcement default ("Game Library")
     fireEvent.click(screen.getByRole('button', { name: /Open Settings/i }));
-    expect(onNavigateView).toHaveBeenCalledWith('Settings');
+    expect(onNavigateDestination).toHaveBeenCalledWith({ view: 'Settings', drawer: undefined });
     expect(onClose).toHaveBeenCalledTimes(1);
+
+    // View + drawer destination preserves drawer param
+    fireEvent.click(screen.getByRole('button', { name: /Open Security Settings/i }));
+    expect(onNavigateDestination).toHaveBeenCalledWith({ view: 'Settings', drawer: 'security' });
+    expect(onNavigateView).not.toHaveBeenCalled();
 
     // Relative ecosystem route renders internal link
     const liveLink = screen.getByRole('link', { name: /Watch Live/i });
@@ -275,11 +360,14 @@ describe('getDashboardData broadcast routing integration', () => {
     process.env.NEXT_PUBLIC_SUPABASE_URL = 'https://example-stag.supabase.co';
   });
 
-  function buildSupabaseMock(broadcastHandler: (selectCols: string) => Promise<{ data: any; error: any }>) {
+  function buildSupabaseMock(
+    broadcastHandler: (meta: { cols: string; orFilters: string[] }) => Promise<{ data: any; error: any }>
+  ) {
     const makeChain = (result: { data: any; error?: any }) => {
       const chain: any = {
         select: vi.fn(() => chain),
         eq: vi.fn(() => chain),
+        or: vi.fn(() => chain),
         order: vi.fn(() => chain),
         limit: vi.fn(() => Promise.resolve({ data: result.data, error: result.error ?? null })),
         maybeSingle: vi.fn(() => Promise.resolve({ data: result.data, error: result.error ?? null })),
@@ -301,14 +389,19 @@ describe('getDashboardData broadcast routing integration', () => {
       from: vi.fn((table: string) => {
         if (table === 'hub_broadcasts') {
           let selectedCols = '';
+          const orFilters: string[] = [];
           const chain: any = {
             select: vi.fn((cols: string) => {
               selectedCols = cols;
               return chain;
             }),
             eq: vi.fn(() => chain),
+            or: vi.fn((filter: string) => {
+              orFilters.push(filter);
+              return chain;
+            }),
             order: vi.fn(() => chain),
-            limit: vi.fn(() => broadcastHandler(selectedCols)),
+            limit: vi.fn(() => broadcastHandler({ cols: selectedCols, orFilters })),
           };
           return chain;
         }
@@ -327,58 +420,67 @@ describe('getDashboardData broadcast routing integration', () => {
     };
   }
 
-  it('wires custom destination routing and filters expired broadcasts', async () => {
+  it('filters expired broadcasts at the query layer and wires custom destination + drawer routing', async () => {
     const futureIso = new Date(Date.now() + 86_400_000).toISOString();
     const pastIso = new Date(Date.now() - 86_400_000).toISOString();
+    const calls: Array<{ cols: string; orFilters: string[] }> = [];
 
     mockCreateSSRClient.mockResolvedValue(
-      buildSupabaseMock(async () => ({
-        data: [
-          {
-            id: 'b-active',
-            title: 'Cozy Event',
-            message: 'Jump in',
-            category: 'General',
-            is_active: true,
-            created_at: '2026-12-28T00:00:00Z',
-            expires_at: futureIso,
-            action_url: 'cozy://events/winter',
-            action_label: 'Open Cozy',
-          },
-          {
-            id: 'b-expired',
-            title: 'Old Notice',
-            message: 'Should be filtered out',
-            category: 'General',
-            is_active: true,
-            created_at: '2026-12-20T00:00:00Z',
-            expires_at: pastIso,
-            action_url: '/live',
-            action_label: 'Expired',
-          },
-        ],
-        error: null,
-      }))
+      buildSupabaseMock(async (meta) => {
+        calls.push(meta);
+        return {
+          data: [
+            {
+              id: 'b-active',
+              title: 'Security Notice',
+              message: 'Check 2FA',
+              category: 'General',
+              is_active: true,
+              created_at: '2026-12-28T00:00:00Z',
+              expires_at: futureIso,
+              action_url: '/dashboard?view=Settings&drawer=security',
+              action_label: 'Open Security',
+            },
+            {
+              id: 'b-expired',
+              title: 'Old Notice',
+              message: 'Should be filtered out',
+              category: 'General',
+              is_active: true,
+              created_at: '2026-12-20T00:00:00Z',
+              expires_at: pastIso,
+              action_url: '/live',
+              action_label: 'Expired',
+            },
+          ],
+          error: null,
+        };
+      })
     );
 
     const { getDashboardData } = await import('../app/dashboard/data');
     const data = await getDashboardData();
 
+    expect(calls).toHaveLength(1);
+    expect(calls[0].orFilters).toHaveLength(1);
+    expect(calls[0].orFilters[0]).toMatch(/^expires_at\.is\.null,expires_at\.gt\./);
     expect(data.notifications).toHaveLength(1);
     expect(data.notifications[0]).toMatchObject({
       id: 'broadcast-b-active',
-      link: 'cozy://events/winter',
-      action_label: 'Open Cozy',
-      action_kind: 'deep_link',
+      link: '/dashboard?view=Settings&drawer=security',
+      action_label: 'Open Security',
+      action_kind: 'view',
+      action_view: 'Settings',
+      action_drawer: 'security',
     });
   });
 
-  it('falls back to legacy hub_broadcasts columns if migration columns are missing', async () => {
-    const selectCalls: string[] = [];
+  it('falls back to legacy hub_broadcasts columns without expires_at filter if migration columns are missing', async () => {
+    const calls: Array<{ cols: string; orFilters: string[] }> = [];
     mockCreateSSRClient.mockResolvedValue(
-      buildSupabaseMock(async (cols) => {
-        selectCalls.push(cols);
-        if (cols.includes('action_url')) {
+      buildSupabaseMock(async (meta) => {
+        calls.push(meta);
+        if (meta.cols.includes('action_url')) {
           return { data: null, error: { code: '42703', message: 'column action_url does not exist' } };
         }
         return {
@@ -400,9 +502,11 @@ describe('getDashboardData broadcast routing integration', () => {
     const { getDashboardData } = await import('../app/dashboard/data');
     const data = await getDashboardData();
 
-    expect(selectCalls).toHaveLength(2);
-    expect(selectCalls[0]).toContain('action_url');
-    expect(selectCalls[1]).not.toContain('action_url');
+    expect(calls).toHaveLength(2);
+    expect(calls[0].cols).toContain('action_url');
+    expect(calls[0].orFilters).toHaveLength(1);
+    expect(calls[1].cols).not.toContain('action_url');
+    expect(calls[1].orFilters).toHaveLength(0);
     expect(data.notifications[0]).toMatchObject({
       id: 'broadcast-b-legacy',
       link: '/dashboard?view=Edge%20Nodes',

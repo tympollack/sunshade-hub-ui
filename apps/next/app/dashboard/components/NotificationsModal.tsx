@@ -14,7 +14,10 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import { AtmosphericBadge, Modal } from '@digitalcanopy/ui';
-import { resolveNotificationAction } from '../broadcastRouting';
+import {
+  resolveNotificationAction,
+  type DashboardDestination,
+} from '../broadcastRouting';
 import type { HubNotification } from '../types';
 
 interface NotificationsModalProps {
@@ -25,6 +28,7 @@ interface NotificationsModalProps {
   onMarkAllAsRead: () => void;
   onDismissNotification: (id: string) => void;
   onNavigateView?: (view: string) => void;
+  onNavigateDestination?: (destination: DashboardDestination) => void;
 }
 
 export function NotificationsModal({
@@ -35,6 +39,7 @@ export function NotificationsModal({
   onMarkAllAsRead,
   onDismissNotification,
   onNavigateView,
+  onNavigateDestination,
 }: NotificationsModalProps) {
   const [activeFilter, setActiveFilter] = useState<'all' | 'announcement' | 'reward' | 'node' | 'security'>('all');
 
@@ -290,7 +295,12 @@ export function NotificationsModal({
                               type="button"
                               onClick={() => {
                                 onClose();
-                                if (action.view) {
+                                if (onNavigateDestination) {
+                                  onNavigateDestination({
+                                    view: action.view,
+                                    drawer: action.drawer,
+                                  });
+                                } else if (action.view) {
                                   onNavigateView?.(action.view);
                                 }
                               }}

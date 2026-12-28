@@ -2,12 +2,19 @@ import { isValidRedirectUrl } from '../../lib/auth/redirectValidator';
 import type { HubNotification } from './types';
 
 export type BroadcastActionKind = 'view' | 'relative' | 'external' | 'deep_link';
+export type DashboardDrawer = 'security' | 'broadcast';
+
+export interface DashboardDestination {
+  view?: string;
+  drawer?: DashboardDrawer;
+}
 
 export interface ResolvedNotificationAction {
   kind: BroadcastActionKind;
   link: string;
   label: string;
   view?: string;
+  drawer?: DashboardDrawer;
 }
 
 export interface BroadcastRecord {
@@ -72,6 +79,24 @@ function getDefaultLabelForCategory(category?: string | null): string {
     : 'Ecosystem Notice';
 }
 
+export function resolveEnabledDashboardView(
+  rawView: string | null | undefined,
+  isArcadeDeckEnabled: boolean
+): string | null {
+  if (!rawView || typeof rawView !== 'string') {
+    return null;
+  }
+  const normalized = rawView.toLowerCase().trim();
+  if (!normalized || !Object.hasOwn(DASHBOARD_VIEWS, normalized)) {
+    return null;
+  }
+  const view = DASHBOARD_VIEWS[normalized];
+  if (view === 'Arcade Deck' && !isArcadeDeckEnabled) {
+    return null;
+  }
+  return view;
+}
+
 function extractDashboardView(rawUrl: string): string | null {
   try {
     const parsed = new URL(rawUrl, 'https://hub.sunshade.icu');
@@ -85,10 +110,52 @@ function extractDashboardView(rawUrl: string): string | null {
     if (!viewParam) {
       return null;
     }
-    return DASHBOARD_VIEWS[viewParam] ?? null;
+    return Object.hasOwn(DASHBOARD_VIEWS, viewParam) ? DASHBOARD_VIEWS[viewParam] : null;
   } catch {
     return null;
   }
+}
+
+function extractDashboardDrawer(rawUrl: string): DashboardDrawer | null {
+  try {
+    const parsed = new URL(rawUrl, 'https://hub.sunshade.icu');
+    const path = parsed.pathname.toLowerCase();
+    if (path !== '/dashboard' && path !== '/') {
+      return null;
+    }
+    const drawerParam = (parsed.searchParams.get('drawer') || '').toLowerCase().trim();
+    if (drawerParam === 'security') {
+      return 'security';
+    }
+    if (drawerParam === 'broadcast' || drawerParam === 'syndication') {
+      return 'broadcast';
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Parses a dashboard query string or path into validated view and drawer targets,
+ * respecting feature-flagged views such as Arcade Deck.
+ */
+export function parseDashboardDestination(
+  rawUrlOrSearch: string,
+  isArcadeDeckEnabled: boolean
+): DashboardDestination {
+  const normalizedInput = rawUrlOrSearch.startsWith('?')
+    ? `/dashboard${rawUrlOrSearch}`
+    : rawUrlOrSearch;
+  const view = resolveEnabledDashboardView(
+    extractDashboardView(normalizedInput),
+    isArcadeDeckEnabled
+  );
+  const drawer = extractDashboardDrawer(normalizedInput);
+  return {
+    ...(view ? { view } : {}),
+    ...(drawer ? { drawer } : {}),
+  };
 }
 
 function isAllowedDeepLink(rawUrl: string): boolean {
@@ -115,15 +182,17 @@ export function resolveBroadcastAction(broadcast: BroadcastRecord): ResolvedNoti
   const rawUrl = typeof broadcast.action_url === 'string' ? broadcast.action_url.trim() : '';
 
   if (rawUrl && rawUrl !== '#' && !hasControlChars(rawUrl)) {
-    // Query-only dashboard view deep-link (e.g. ?view=Edge%20Nodes)
+    // Query-only dashboard view/drawer deep-link (e.g. ?view=Edge%20Nodes&drawer=security)
     if (rawUrl.startsWith('?')) {
       const view = extractDashboardView(`/dashboard${rawUrl}`);
-      if (view) {
+      const drawer = extractDashboardDrawer(`/dashboard${rawUrl}`);
+      if (view || drawer) {
         return {
           kind: 'view',
-          link: `/dashboard?view=${encodeURIComponent(view)}`,
+          link: `/dashboard${rawUrl}`,
           label,
-          view,
+          ...(view ? { view } : {}),
+          ...(drawer ? { drawer } : {}),
         };
       }
     }
@@ -131,12 +200,14 @@ export function resolveBroadcastAction(broadcast: BroadcastRecord): ResolvedNoti
     // Relative path (guard against protocol-relative // and backslashes via isValidRedirectUrl)
     if (rawUrl.startsWith('/') && isValidRedirectUrl(rawUrl)) {
       const view = extractDashboardView(rawUrl);
-      if (view) {
+      const drawer = extractDashboardDrawer(rawUrl);
+      if (view || drawer) {
         return {
           kind: 'view',
           link: rawUrl,
           label,
-          view,
+          ...(view ? { view } : {}),
+          ...(drawer ? { drawer } : {}),
         };
       }
       return {
@@ -180,13 +251,29 @@ export function resolveNotificationAction(notif: HubNotification): ResolvedNotif
   const defaultView = getDefaultViewForCategory(notif.category);
   const label = notif.action_label?.trim() || getDefaultLabelForCategory(notif.category);
 
-  if (notif.action_kind === 'view' && notif.action_view) {
-    return {
-      kind: 'view',
-      link: notif.link || `/dashboard?view=${encodeURIComponent(notif.action_view)}`,
-      label,
-      view: notif.action_view,
-    };
+  if (notif.action_kind === 'view' && (notif.action_view || notif.action_drawer)) {
+    const view =
+      notif.action_view && Object.hasOwn(DASHBOARD_VIEWS, notif.action_view.toLowerCase().trim())
+        ? DASHBOARD_VIEWS[notif.action_view.toLowerCase().trim()]
+        : undefined;
+    const drawer =
+      notif.action_drawer === 'security' || notif.action_drawer === 'broadcast'
+        ? notif.action_drawer
+        : notif.link
+        ? extractDashboardDrawer(notif.link) ?? undefined
+        : undefined;
+
+    if (view || drawer) {
+      return {
+        kind: 'view',
+        link:
+          notif.link ||
+          (view ? `/dashboard?view=${encodeURIComponent(view)}` : `/dashboard?drawer=${drawer}`),
+        label,
+        ...(view ? { view } : {}),
+        ...(drawer ? { drawer } : {}),
+      };
+    }
   }
 
   if (

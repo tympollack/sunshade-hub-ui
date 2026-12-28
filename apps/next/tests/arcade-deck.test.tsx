@@ -207,6 +207,68 @@ describe('HubArcadeDeck & Unlocked Cabinet Launcher', () => {
     expect(screen.queryByTestId('hub-arcade-deck')).not.toBeInTheDocument();
   });
 
+  it('keeps dashboard content visible when clicking a disabled Arcade notification action and opens security drawer links', async () => {
+    window.history.replaceState({}, '', '/dashboard');
+
+    render(
+      <DashboardClient
+        profile={{
+          id: 'u-1',
+          display_name: 'Pilot',
+          email: 'test@sunshade.icu',
+          global_hub_tokens: 500,
+          critterverse_elo: 1200,
+          status: 'active',
+        }}
+        edgeNodes={[]}
+        gameLibrary={[]}
+        chessWidget={<div data-testid="overview-chess-widget" />}
+        ecosystemWidget={<div />}
+        featureFlags={{ arcade_deck: false }}
+        notifications={[
+          {
+            id: 'notif-disabled-arcade',
+            category: 'announcement',
+            title: 'Arcade Event',
+            message: 'Try the arcade!',
+            created_at: '2026-12-28T00:00:00Z',
+            link: '/dashboard?view=arcade',
+            action_label: 'Open Arcade',
+            action_kind: 'view',
+            action_view: 'Arcade Deck',
+          },
+          {
+            id: 'notif-security-drawer',
+            category: 'announcement',
+            title: 'Security Check',
+            message: 'Review your security architecture.',
+            created_at: '2026-12-28T00:00:00Z',
+            link: '/dashboard?view=Settings&drawer=security',
+            action_label: 'Open Security Settings',
+            action_kind: 'view',
+            action_view: 'Settings',
+            action_drawer: 'security',
+          },
+        ]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'System Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: /Open Arcade/i }));
+
+    // Disabled Arcade Deck view is ignored so Overview stays rendered (not blank)
+    expect(screen.queryByTestId('hub-arcade-deck')).not.toBeInTheDocument();
+    expect(screen.getByTestId('overview-chess-widget')).toBeInTheDocument();
+
+    // Clicking a Settings + security drawer broadcast selects Settings and opens the drawer
+    fireEvent.click(screen.getByRole('button', { name: 'System Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: /Open Security Settings/i }));
+
+    await waitFor(() => {
+      expect(screen.getByRole('dialog')).toBeInTheDocument();
+    });
+  });
+
   it('respects locked cartridge state from DB catalog unless explicitly unlocked', () => {
     const merged = mergeCartridgeCatalog(
       [

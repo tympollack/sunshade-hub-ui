@@ -134,6 +134,7 @@ export interface HubNotification {
   action_label?: string;
   action_kind?: 'view' | 'relative' | 'external' | 'deep_link';
   action_view?: string;
+  action_drawer?: 'security' | 'broadcast';
 }
 
 export interface DashboardData {
