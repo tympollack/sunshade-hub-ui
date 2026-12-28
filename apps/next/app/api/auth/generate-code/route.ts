@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createSSRClient } from '../../../../utils/supabase/server';
 
-export async function POST(req: NextRequest) {
+export async function POST(_req: NextRequest) {
   try {
     const supabase = await createSSRClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();

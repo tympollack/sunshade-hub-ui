@@ -20,7 +20,7 @@ export function InventoryGrid2D({ items, onSelectItem }: Props) {
       numColumns={3}
       renderItem={({ item }) => (
         <Pressable style={styles.cell} onPress={() => onSelectItem(item)}>
-          <Image source={{ uri: item.thumbnailUrl }} style={styles.thumbnail} />
+          <Image source={{ uri: item.thumbnailUrl }} style={styles.thumbnail} accessibilityLabel={item.name} />
           <Text style={styles.name} numberOfLines={1}>
             {item.name}
           </Text>

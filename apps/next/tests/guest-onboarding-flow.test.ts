@@ -4,7 +4,6 @@ import {
   createGuestToken,
   verifyGuestToken,
   getGuestLedger,
-  provisionGuestLedger,
   getGuestCookieOptions,
   GUEST_COOKIE_NAME,
 } from '../lib/auth/guestTokens';

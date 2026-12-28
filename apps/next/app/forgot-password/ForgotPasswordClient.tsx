@@ -1,12 +1,12 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useState, useEffect, useMemo } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { supabase } from '@digitalcanopy/supabase';
 import {
   Mail,
   Key,
-  Sparkles,
   ArrowRight,
   ArrowLeft,
   CheckCircle2,
@@ -162,7 +162,7 @@ export default function ForgotPasswordClient() {
         {/* Header Branding & Badge */}
         <div className="text-center space-y-3">
           <div className="flex justify-center mb-1">
-            <img src="/logo.png" alt="SunShade Systems" className="h-9 object-contain" />
+            <Image src="/logo.png" alt="SunShade Systems" width={115} height={36} className="h-9 object-contain" />
           </div>
 
           <div>
@@ -174,7 +174,7 @@ export default function ForgotPasswordClient() {
               Reset Your Password
             </h1>
             <p className="text-xs text-zinc-400 max-w-xs mx-auto mt-1 leading-relaxed">
-              Enter your account email and we'll send you a secure link to choose a new password.
+              Enter your account email and we&apos;ll send you a secure link to choose a new password.
             </p>
           </div>
         </div>
@@ -206,13 +206,13 @@ export default function ForgotPasswordClient() {
               <div className="space-y-1">
                 <h3 className="text-sm font-bold text-zinc-100">Recovery Email Sent</h3>
                 <p className="text-xs text-zinc-300 leading-relaxed">
-                  We've sent a password reset link to{' '}
+                  We&apos;ve sent a password reset link to{' '}
                   <strong className="text-orange-400">{submittedEmail}</strong>. Click the link in
                   your email to set a new password.
                 </p>
               </div>
               <p className="text-[11px] text-zinc-500 leading-normal pt-1 border-t border-zinc-800/80">
-                Didn't receive the email? Be sure to check your spam folder or request another link.
+                Didn&apos;t receive the email? Be sure to check your spam folder or request another link.
               </p>
             </div>
 

@@ -13,7 +13,7 @@ vi.mock('../utils/supabase/server', () => ({
       getUser: mockGetUser,
       updateUser: mockUpdateUser,
     },
-    from: vi.fn().mockImplementation((table: string) => ({
+    from: vi.fn().mockImplementation((_table: string) => ({
       update: mockProfilesUpdate.mockReturnValue({
         eq: mockProfilesEq,
       }),

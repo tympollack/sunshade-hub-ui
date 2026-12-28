@@ -86,10 +86,10 @@ All jobs POST with `Authorization: Bearer <CRON_SECRET>`.
 
 ```sh
 # Install dependencies
-yarn
+npm install
 
 # Next.js
-yarn web
+npm run web
 
 ```
 

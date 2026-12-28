@@ -1,8 +1,4 @@
-import {
-  verifyRedemptionEligibility,
-  IRS_1099_SAFETY_BUFFER_CENTS,
-  RedemptionEligibilityResult,
-} from './complianceGateService';
+import { verifyRedemptionEligibility } from './complianceGateService';
 
 export const DEFAULT_PLATFORM_OPERATING_RESERVE_PERCENT = 0.20; // 20% platform reserve
 export const BOUNTY_POOL_ALLOCATION_PERCENT = 0.80; // 80% customer subscription revenue to sovereign bounty escrow

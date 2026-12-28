@@ -22,7 +22,7 @@ class WidgetErrorBoundaryInner extends Component<Props, State> {
     return { hasError: true, errorMsg: error.message };
   }
 
-  componentDidCatch(error: Error, info: ErrorInfo) {
+  componentDidCatch(error: Error, _info: ErrorInfo) {
     console.error(`[Hub Error] ${this.props.gameName} Widget Crashed:`, error);
   }
 

@@ -7,10 +7,7 @@ import {
   Lock,
   Download,
   ExternalLink,
-  Wifi,
   FileText,
-  AlertCircle,
-  Database,
   Cpu,
   RefreshCw,
 } from 'lucide-react';
@@ -20,7 +17,7 @@ interface MedicalVaultViewProps {
   session: any;
 }
 
-export function MedicalVaultView({ session }: MedicalVaultViewProps) {
+export function MedicalVaultView(_props: MedicalVaultViewProps) {
   const [telemetryActive, setTelemetryActive] = useState(true);
   const [isExporting, setIsExporting] = useState(false);
   const [exportMessage, setExportMessage] = useState<string | null>(null);

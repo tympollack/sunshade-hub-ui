@@ -4,7 +4,7 @@ import { StyleSheet } from 'react-native'
 
 export function StylesProvider({ children }: { children: React.ReactNode }) {
   useServerInsertedHTML(() => {
-    // @ts-ignore
+    // @ts-expect-error react-native-web StyleSheet types do not expose getSheet
     const sheet = StyleSheet.getSheet()
     return (
       <style

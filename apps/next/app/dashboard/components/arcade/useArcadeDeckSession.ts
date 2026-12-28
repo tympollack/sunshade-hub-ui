@@ -179,7 +179,7 @@ export function useArcadeDeckSession({
     if (!cabinetState?.pendingRollPreview) return;
     setActiveSkillPreview(cabinetState.pendingRollPreview);
     setIsSkillOverlayOpen(true);
-  }, [cabinetState?.pendingRollPreview]);
+  }, [cabinetState]);
 
   const closeSkillOverlay = useCallback(() => {
     setIsSkillOverlayOpen(false);

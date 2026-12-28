@@ -1,5 +1,6 @@
 'use client';
 
+import Image from 'next/image';
 import React, { useEffect } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { ShieldCheck } from 'lucide-react';
@@ -63,9 +64,11 @@ export default function LaunchClient() {
           'radial-gradient(ellipse at top, #1c140e 0%, #111111 50%, #0a0a0a 100%)',
       }}
     >
-      <img
+      <Image
         src="/logo.png"
         alt="SunShade Systems"
+        width={256}
+        height={80}
         className="w-64 h-auto mb-6 object-contain"
       />
       <div className="flex items-center gap-2 text-xs font-mono text-orange-400 animate-pulse">

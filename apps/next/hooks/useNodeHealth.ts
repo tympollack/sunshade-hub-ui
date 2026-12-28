@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import type { NodeHealthResponse, NetworkMode, HealthStatus } from '../app/api/health/route';
+import type { NodeHealthResponse } from '../app/api/health/route';
 
 export interface UseNodeHealthOptions {
   pollingIntervalMs?: number;

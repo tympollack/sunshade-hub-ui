@@ -37,7 +37,11 @@ export function useInventory(source: {
     setFilters((prev) => {
       const next = { ...prev, [facet]: new Set(prev[facet]) };
       const set = next[facet] as Set<string>;
-      set.has(value) ? set.delete(value) : set.add(value);
+      if (set.has(value)) {
+        set.delete(value);
+      } else {
+        set.add(value);
+      }
       return next;
     });
   }

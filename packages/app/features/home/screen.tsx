@@ -53,7 +53,3 @@ export function HomeScreen() {
 const H1 = ({ children }: { children: React.ReactNode }) => {
   return <Text style={{ fontWeight: '800', fontSize: 24 }}>{children}</Text>
 }
-
-const P = ({ children }: { children: React.ReactNode }) => {
-  return <Text style={{ textAlign: 'center' }}>{children}</Text>
-}
