@@ -109,12 +109,14 @@ describe('BallKickWidget', () => {
     expect(screen.getByText(/No Ball-Kick profile synced yet/i)).toBeTruthy();
   });
 
-  it('routes Play Now to the staging hostname on staging hosts', async () => {
-    mockHost = 'hub-stag.sunshade.icu';
-    render(await BallKickWidget({ userId: null }));
-
-    const playLink = screen.getByRole('link', { name: /Play Now/i });
-    expect(playLink.getAttribute('href')).toBe('https://ballkick-stag.sunshade.icu');
+  it('routes Play Now to the staging hostname on staging and loopback hosts', async () => {
+    for (const host of ['hub-stag.sunshade.icu', 'localhost:3000', '127.0.0.1:3000']) {
+      mockHost = host;
+      const { unmount } = render(await BallKickWidget({ userId: null }));
+      const playLink = screen.getByRole('link', { name: /Play Now/i });
+      expect(playLink.getAttribute('href')).toBe('https://ballkick-stag.sunshade.icu');
+      unmount();
+    }
   });
 
   it('throws on query error so WidgetErrorBoundary isolates failures', async () => {

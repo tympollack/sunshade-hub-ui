@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React, { act } from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { ECOSYSTEM_APPS } from '../data/ecosystemApps';
-import { AppCard, AppRegistryGrid, sharesSunShadeCookieDomain } from '../components/launchpad/AppCard';
+import { AppCard, AppRegistryGrid, resolveLaunchUrl, sharesSunShadeCookieDomain } from '../components/launchpad/AppCard';
 
 let mockSession: any = {
   access_token: 'test_access_token_123',
@@ -89,9 +89,16 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
 
     const [calledApp, finalUrl] = onLaunchMock.mock.calls[0];
     expect(calledApp.id).toBe('cozy');
-    expect(finalUrl).toContain('https://cozy.sunshade.icu');
+    expect(finalUrl).toContain('https://cozy-stag.sunshade.icu');
     expect(finalUrl).toContain('access_token=test_access_token_123');
     expect(finalUrl).toContain('refresh_token=test_refresh_token_456');
+  });
+
+  it('routes Ball-Kick Launchpad URLs via isStagingEnvironment on loopback and prod hosts', () => {
+    expect(resolveLaunchUrl('https://ballkick.sunshade.icu', 'localhost')).toBe('https://ballkick-stag.sunshade.icu/');
+    expect(resolveLaunchUrl('https://ballkick.sunshade.icu', '127.0.0.1')).toBe('https://ballkick-stag.sunshade.icu/');
+    expect(resolveLaunchUrl('https://ballkick.sunshade.icu', 'hub-stag.sunshade.icu')).toBe('https://ballkick-stag.sunshade.icu/');
+    expect(resolveLaunchUrl('https://ballkick.sunshade.icu', 'hub.sunshade.icu')).toBe('https://ballkick.sunshade.icu');
   });
 
   it('shares the Hub cookie only when both Hub and target are SunShade domains', () => {
