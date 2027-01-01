@@ -8,6 +8,7 @@ import { AtmosphericBadge, GlassCard } from '@digitalcanopy/ui';
 import type { EcosystemApp, ReleaseTag } from '../../data/ecosystemApps';
 import { DEFAULT_BLUR_DATA_URL } from '../../data/ecosystemApps';
 import { buildTokenRedirectUrl } from '../../lib/auth/redirectValidator';
+import { isStagingEnvironment } from '../../lib/env';
 import { supabase } from '@digitalcanopy/supabase';
 
 export interface AppCardProps {
@@ -62,21 +63,17 @@ export function sharesSunShadeCookieDomain(originHostname: string, targetUrl: st
   }
 }
 
-export function resolveLaunchUrl(rawRoute: string): string {
-  if (typeof window === 'undefined') return rawRoute;
+export function resolveLaunchUrl(rawRoute: string, host?: string): string {
+  const effectiveHost = host ?? (typeof window !== 'undefined' ? window.location.hostname : undefined);
+  if (!effectiveHost) return rawRoute;
 
   // If already relative, keep as-is
   if (rawRoute.startsWith('/')) return rawRoute;
 
   try {
     const parsed = new URL(rawRoute);
-    const host = window.location.hostname.toLowerCase();
-    const isStaging =
-      host.includes('-stag') ||
-      host.includes('staging') ||
-      host.endsWith('.vercel.app');
 
-    if (isStaging && parsed.hostname.endsWith('.sunshade.icu')) {
+    if (isStagingEnvironment(effectiveHost) && parsed.hostname.endsWith('.sunshade.icu')) {
       const parts = parsed.hostname.split('.');
       if (parts.length >= 3 && !parts[0].endsWith('-stag')) {
         parts[0] = `${parts[0]}-stag`;
