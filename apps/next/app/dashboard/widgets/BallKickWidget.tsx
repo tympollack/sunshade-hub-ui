@@ -1,7 +1,9 @@
 import React from 'react';
 import Image from 'next/image';
+import { headers } from 'next/headers';
 import { Play, Sparkles } from 'lucide-react';
 import { createSSRClient } from '../../../utils/supabase/server';
+import { isStagingEnvironment } from '../../../lib/env';
 
 interface FeaturedSummaryRow {
   game_slug: string;
@@ -25,8 +27,6 @@ interface PlayerProfileRow {
   total_kicks: number;
   total_authority_subverted: number;
 }
-
-const BALLKICK_WEB_URL = 'https://ball-kick-web.pages.dev';
 
 /**
  * Featured Ball-Kick Server Component widget for SunShade Hub Overview.
@@ -80,6 +80,11 @@ export async function BallKickWidget({
     player = profileRes.data as PlayerProfileRow | null;
   }
 
+  const requestHost = (await headers()).get('host') ?? undefined;
+  const ballKickUrl = isStagingEnvironment(requestHost)
+    ? 'https://ballkick-stag.sunshade.icu'
+    : 'https://ballkick.sunshade.icu';
+
   const dailyLabel = summary?.active_stage_name
     ? `${summary.active_stage_name} (${summary.structure_hp_remaining ?? 0}/${summary.structure_max_hp ?? 0} HP)`
     : 'Ready — Drop In';
@@ -129,7 +134,7 @@ export async function BallKickWidget({
           </div>
 
           <a
-            href={BALLKICK_WEB_URL}
+            href={ballKickUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 shrink-0 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-bold px-6 py-3 text-sm sm:text-base shadow-lg shadow-orange-600/30 transition-colors"

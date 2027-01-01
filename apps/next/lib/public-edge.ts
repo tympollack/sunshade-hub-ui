@@ -14,6 +14,7 @@ const ALLOWED_PUBLIC_SUBDOMAINS = [
   'chess',
   'pukhuk',
   'dartup',
+  'ballkick',
   'avatar',
   'makerverse',
 ];

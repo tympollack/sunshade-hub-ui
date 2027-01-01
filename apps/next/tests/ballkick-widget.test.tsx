@@ -20,6 +20,12 @@ function makeChain(result: () => QueryResult) {
   return q;
 }
 
+let mockHost = 'hub.sunshade.icu';
+
+vi.mock('next/headers', () => ({
+  headers: async () => new Headers({ host: mockHost }),
+}));
+
 vi.mock('../utils/supabase/server', () => ({
   createSSRClient: async () => ({
     schema: () => ({
@@ -34,6 +40,7 @@ vi.mock('../utils/supabase/server', () => ({
 import { BallKickWidget } from '../app/dashboard/widgets/BallKickWidget';
 
 beforeEach(() => {
+  mockHost = 'hub.sunshade.icu';
   state.summary = {
     data: {
       game_slug: 'ballkick',
@@ -76,7 +83,7 @@ describe('BallKickWidget', () => {
     expect(screen.getByText(/Play instantly in the browser as a guest/i)).toBeTruthy();
 
     const playLink = screen.getByRole('link', { name: /Play Now/i });
-    expect(playLink.getAttribute('href')).toBe('https://ball-kick-web.pages.dev');
+    expect(playLink.getAttribute('href')).toBe('https://ballkick.sunshade.icu');
 
     const hero = screen.getByAltText('Ball-Kick sunny backyard fence scene');
     const icon = screen.getByAltText('Ball-Kick icon');
@@ -100,6 +107,14 @@ describe('BallKickWidget', () => {
     expect(screen.getByText('—')).toBeTruthy();
     expect(screen.getByText('Ready — Drop In')).toBeTruthy();
     expect(screen.getByText(/No Ball-Kick profile synced yet/i)).toBeTruthy();
+  });
+
+  it('routes Play Now to the staging hostname on staging hosts', async () => {
+    mockHost = 'hub-stag.sunshade.icu';
+    render(await BallKickWidget({ userId: null }));
+
+    const playLink = screen.getByRole('link', { name: /Play Now/i });
+    expect(playLink.getAttribute('href')).toBe('https://ballkick-stag.sunshade.icu');
   });
 
   it('throws on query error so WidgetErrorBoundary isolates failures', async () => {

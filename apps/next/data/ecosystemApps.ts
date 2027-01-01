@@ -30,7 +30,7 @@ export const ECOSYSTEM_APPS: EcosystemApp[] = [
     version: 'v0.1.0',
     bannerUrl: '/apps/ballkick.webp',
     blurDataUrl: DEFAULT_BLUR_DATA_URL,
-    launchRoute: 'https://ball-kick-web.pages.dev',
+    launchRoute: 'https://ballkick.sunshade.icu',
     category: 'Game',
     ctaType: 'Play Now',
     ssoSupported: false,
