@@ -9,6 +9,13 @@ export const metadata = {
 
 const INITIAL_FLAGS_FALLBACK: HubFeatureFlag[] = [
   {
+    key: 'card_ballkick',
+    name: 'Ball-Kick Launchpad Card',
+    description: 'Display Ball-Kick in the SunShade Ecosystem Launchpad showcase',
+    category: 'card',
+    enabled: DEFAULT_HUB_FEATURE_FLAGS.card_ballkick ?? true,
+  },
+  {
     key: 'card_dartup',
     name: 'Dart Up! Launchpad Card',
     description: 'Display Dart Up! in the SunShade Ecosystem Launchpad showcase',
@@ -63,6 +70,13 @@ const INITIAL_FLAGS_FALLBACK: HubFeatureFlag[] = [
     description: 'Display SunShade Links in the Ecosystem Launchpad showcase',
     category: 'card',
     enabled: DEFAULT_HUB_FEATURE_FLAGS.card_links ?? false,
+  },
+  {
+    key: 'widget_ballkick',
+    name: 'Ball-Kick Featured Widget',
+    description: 'Mount the featured Ball-Kick daily event and player stats widget on the Hub Overview',
+    category: 'widget',
+    enabled: DEFAULT_HUB_FEATURE_FLAGS.widget_ballkick ?? true,
   },
   {
     key: 'widget_dartup',
