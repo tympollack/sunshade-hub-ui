@@ -33,6 +33,8 @@ vi.mock('next/navigation', () => ({
 describe('FeatureFlagsService Core Logic', () => {
   it('normalizes undefined or empty flags to default true states', () => {
     const flags = normalizeFeatureFlags(null);
+    expect(flags.card_ballkick).toBe(true);
+    expect(flags.widget_ballkick).toBe(true);
     expect(flags.card_dartup).toBe(true);
     expect(flags.widget_dartup).toBe(true);
     expect(flags.widget_chess).toBe(true);
@@ -60,6 +62,7 @@ describe('FeatureFlagsService Core Logic', () => {
 
   it('filters launchpad apps according to card visibility flags', () => {
     const flags = {
+      card_ballkick: false,
       card_dartup: false,
       card_wsw: true,
       card_pukhuk: true,
@@ -71,9 +74,10 @@ describe('FeatureFlagsService Core Logic', () => {
     };
 
     const visible = filterVisibleLaunchpadApps(ECOSYSTEM_APPS, flags);
+    expect(visible.some((a) => a.id === 'ballkick')).toBe(false);
     expect(visible.some((a) => a.id === 'dartup')).toBe(false);
     expect(visible.some((a) => a.id === 'wsw')).toBe(true);
-    expect(visible.length).toBe(ECOSYSTEM_APPS.length - 1);
+    expect(visible.length).toBe(ECOSYSTEM_APPS.length - 2);
   });
 });
 

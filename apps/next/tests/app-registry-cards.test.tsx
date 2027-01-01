@@ -29,8 +29,9 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
     };
   });
 
-  it('contains valid metadata for all 7 required SunShade ecosystem applications', () => {
+  it('contains valid metadata for all 9 required SunShade ecosystem applications', () => {
     const requiredApps = [
+      'Ball-Kick',
       'War: Second Wind',
       'Puk Huk',
       'Cozy',
@@ -41,7 +42,7 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
       'SunShade Links',
     ];
 
-    expect(ECOSYSTEM_APPS.length).toBe(8);
+    expect(ECOSYSTEM_APPS.length).toBe(9);
 
     for (const appName of requiredApps) {
       const app = ECOSYSTEM_APPS.find((a) => a.name === appName);
@@ -118,7 +119,7 @@ describe('Dynamic App Registry & AppCard Showcase', () => {
     expect(grid.className).toContain('sm:grid-cols-2');
     expect(grid.className).toContain('lg:grid-cols-3');
 
-    expect(container.querySelectorAll('[data-testid^="app-card-"]').length).toBe(8);
+    expect(container.querySelectorAll('[data-testid^="app-card-"]').length).toBe(9);
   });
 
   it('renders Dart Up! AppCard with Play Now cta and 16:9 banner', () => {

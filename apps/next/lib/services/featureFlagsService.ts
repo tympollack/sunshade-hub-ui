@@ -16,6 +16,7 @@ export interface HubFeatureFlag {
 
 export const DEFAULT_HUB_FEATURE_FLAGS: Record<string, boolean> = {
   // Card visibility
+  card_ballkick: true,
   card_dartup: true,
   card_wsw: true,
   card_pukhuk: true,
@@ -25,6 +26,7 @@ export const DEFAULT_HUB_FEATURE_FLAGS: Record<string, boolean> = {
   card_makerverse: true,
   card_links: true,
   // Widgets & systems
+  widget_ballkick: true,
   widget_dartup: true,
   widget_chess: true,
   widget_ecosystem_log: true,

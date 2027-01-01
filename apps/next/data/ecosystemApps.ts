@@ -22,6 +22,20 @@ export const DEFAULT_BLUR_DATA_URL =
 
 export const ECOSYSTEM_APPS: EcosystemApp[] = [
   {
+    id: 'ballkick',
+    name: 'Ball-Kick',
+    slug: 'ballkick',
+    bio: 'One kick. Wild physics. Shared casual destruction, Target Practice across 100 levels to Pro, and snappy air combos.',
+    releaseTag: 'Beta',
+    version: 'v0.1.0',
+    bannerUrl: '/apps/ballkick.webp',
+    blurDataUrl: DEFAULT_BLUR_DATA_URL,
+    launchRoute: 'https://ball-kick-web.pages.dev',
+    category: 'Game',
+    ctaType: 'Play Now',
+    ssoSupported: false,
+  },
+  {
     id: 'links',
     name: 'SunShade Links',
     slug: 'links',
