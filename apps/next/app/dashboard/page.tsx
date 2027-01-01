@@ -3,6 +3,7 @@ import { Skeleton } from '@digitalcanopy/ui';
 import { getDashboardData } from './data';
 import DashboardClient from './DashboardClient';
 import { WidgetErrorBoundary } from '../../components/WidgetErrorBoundary';
+import { BallKickWidget } from './widgets/BallKickWidget';
 import { ChessWidget } from './widgets/ChessWidget';
 import { DartUpWidget } from './widgets/DartUpWidget';
 import { EcosystemLogWidget } from './widgets/EcosystemLogWidget';
@@ -13,6 +14,7 @@ export const metadata: Metadata = { title: 'Dashboard' };
 
 export default async function DashboardPage() {
   const data = await getDashboardData();
+  const showBallKick = isFeatureEnabled(data.featureFlags, 'widget_ballkick', true);
   const showChess = isFeatureEnabled(data.featureFlags, 'widget_chess', true);
   const showDartUp = isFeatureEnabled(data.featureFlags, 'widget_dartup', true);
   const showEcosystemLog = isFeatureEnabled(data.featureFlags, 'widget_ecosystem_log', true);
@@ -36,6 +38,15 @@ export default async function DashboardPage() {
         arcadeCartridges={data.arcadeCartridges}
         arcadeUnlockedIds={data.arcadeUnlockedIds}
         castLedgerEntries={data.castLedgerEntries}
+        ballKickWidget={
+          showBallKick ? (
+            <WidgetErrorBoundary gameName="Ball-Kick">
+              <Suspense fallback={<WidgetSkeleton />}>
+                <BallKickWidget userId={data.userId} />
+              </Suspense>
+            </WidgetErrorBoundary>
+          ) : null
+        }
         chessWidget={
           showChess ? (
             <WidgetErrorBoundary gameName="SunShade Chess">

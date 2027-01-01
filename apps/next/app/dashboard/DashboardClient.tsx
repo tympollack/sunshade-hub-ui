@@ -78,6 +78,7 @@ interface DashboardClientProps {
   notifications?: HubNotification[];
   chessWidget: React.ReactNode;
   ecosystemWidget: React.ReactNode;
+  ballKickWidget?: React.ReactNode;
   dartUpWidget?: React.ReactNode;
   featureFlags?: Record<string, boolean>;
   arcadeCartridges?: Array<Record<string, any>>;
@@ -99,6 +100,7 @@ export default function DashboardClient({
   notifications: initialNotifications = [],
   chessWidget,
   ecosystemWidget,
+  ballKickWidget,
   dartUpWidget,
   featureFlags,
   arcadeCartridges,
@@ -120,6 +122,7 @@ export default function DashboardClient({
   const [isBroadcastDrawerOpen, setIsBroadcastDrawerOpen] = useState(false);
   const [isBroadcasting, setIsBroadcasting] = useState(false);
 
+  const isBallKickWidgetEnabled = isFeatureEnabled(featureFlags, 'widget_ballkick', true);
   const isDartUpWidgetEnabled = isFeatureEnabled(featureFlags, 'widget_dartup', true);
   const isChessWidgetEnabled = isFeatureEnabled(featureFlags, 'widget_chess', true);
   const isEcosystemWidgetEnabled = isFeatureEnabled(featureFlags, 'widget_ecosystem_log', true);
@@ -633,6 +636,9 @@ export default function DashboardClient({
                       icon={<Server className="text-blue-500 dark:text-blue-400" size={20} />}
                     />
                   </div>
+
+                  {/* First Featured Game Integration: Ball-Kick */}
+                  {isBallKickWidgetEnabled && ballKickWidget}
 
                   {/* Connected SunShade Services Directory */}
                   {isConnectedServicesEnabled && <ConnectedServicesGrid />}
