@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getUserFromToken } from '../../../../lib/supabase-server';
 import { getRedis } from '../../../../lib/redis';
+import {
+  incrementDailyRallyCounter,
+  isDartUpGameName,
+} from '../../../../lib/dartup/dailyRallyCounter';
 
 export const MATCH_EVENTS_QUEUE = 'match_events_queue';
 
@@ -56,8 +60,9 @@ export async function POST(req: NextRequest) {
     created_at: new Date().toISOString(),
   };
 
+  let redis: ReturnType<typeof getRedis>;
   try {
-    const redis = getRedis();
+    redis = getRedis();
     await redis.lpush(MATCH_EVENTS_QUEUE, JSON.stringify(enrichedEvent));
   } catch (error) {
     console.error('POST /api/matches/ingest Redis error:', error);
@@ -65,6 +70,15 @@ export async function POST(req: NextRequest) {
       { error: 'Failed to queue match event' },
       { status: 502 }
     );
+  }
+
+  if (isDartUpGameName(game_name)) {
+    const dailyRally = await incrementDailyRallyCounter(user.id, { redis });
+    return NextResponse.json({
+      success: true,
+      queued: true,
+      daily_rally: dailyRally,
+    });
   }
 
   return NextResponse.json({ success: true, queued: true });
